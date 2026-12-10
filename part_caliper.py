@@ -370,7 +370,7 @@ def _measure_front(S, V, L, jb, cfg, ref):
 def _measure_side(S, V, L, jb, cfg, ref, dx=0.0):
     """dx: 기준 대비 차가 가로로 밀린 양(px, 12/10). 앞 끝 탐색 구간과 이음선 탐색창을 그만큼 옮긴다."""
     if dx:
-        cfg = {**cfg, "x_out": cfg["x_out"] + dx, "x_in": cfg["x_in"] + dx, "seam_x": [x + dx for x in cfg["seam_x"]]}
+        cfg = {**cfg, "x_out": int(round(cfg["x_out"] + dx)), "x_in": int(round(cfg["x_in"] + dx)), "seam_x": [int(round(x + dx)) for x in cfg["seam_x"]]}
     d = int(cfg["dir"])                          # +1: 보닛 앞 끝이 왼쪽(좌측 면), -1: 오른쪽(우측 면)
     r0, r1 = cfg["rows_dy"]
     dys = np.linspace(r0, r1, int(cfg["n_l"]))
