@@ -483,6 +483,14 @@ class LiveWorker(threading.Thread):
         except Exception:  # noqa: BLE001  (로그 저장 실패가 검사를 멈추면 안 됨)
             pass
 
+    def _save_err(self, n, view, frame, kind, msg):
+        """12/10: 차 없음 / 검사 불가 프레임도 ng_log 에 저장 (원인 분석용). 빈 지그를 계속 쌓지 않도록
+        PLC 검사 중(live_step)일 때만 저장한다. ng_log.txt 에는 '[차없음] 이유' 처럼 적는다."""
+        plc = getattr(self.app, "plc", None)
+        if plc is None or not getattr(plc, "running", False) or not getattr(plc, "live_step", None):
+            return
+        self._save_ng(n, view, frame, {"reason": f"[{kind}] {msg}"})
+
     def run(self):
         self.ng_last = {}
         while not self.stop_evt.is_set():
@@ -521,12 +529,14 @@ class LiveWorker(threading.Thread):
                 except gap.NoCarError as e:
                     self.hist[n].clear()
                     out = {"state": "msg", "kind": "nocar", "msg": str(e), "view": view, "t": time.time()}
+                    self._save_err(n, view, fr, "차없음", str(e))
                 except LiveInfo as e:
                     self.hist[n].clear()
                     out = {"state": "msg", "kind": "noref", "msg": str(e), "view": view, "t": time.time()}
                 except Exception as e:  # noqa: BLE001
                     self.hist[n].clear()
                     out = {"state": "msg", "kind": "other", "msg": f"검사 불가: {e}", "view": view, "t": time.time()}
+                    self._save_err(n, view, fr, "검사불가", str(e))
                 self.last[n]["seq"], self.last[n]["view"] = seq, view
                 self.app.live_res[n] = out
                 try:
