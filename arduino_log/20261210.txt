@@ -1,0 +1,166 @@
+09:48:14.996  ## 접속 실패 192.168.3.33:23 (timed out)
+09:48:27.606  ## 접속 실패 192.168.3.33:23 (timed out)
+09:48:47.306  ## 접속 실패 192.168.3.33:23 (timed out)
+09:48:56.288  ## 연결됨 192.168.3.33:23 (Enter 보내서 아두이노 깨움)
+09:48:56.819  [LOG] PuTTY 접속됨
+09:48:56.920  ----- STATUS -----
+09:48:56.922  상태 AT_WAIT  목표 -  컨베이어 IDLE
+09:48:56.923  PLC OK  ARCL LOGIN  허용 X (오토 OFF / 일시정지 / 통신)
+09:48:56.925  입력 M451=0 M454=0 M309=0 M712=0 M1502=0 M1504=0 M1506=0 M1507=0
+09:48:56.926  출력 M1500=1 M1501=0 M1503=0 M1505=0 M1508=0 M1509=0 M606=0
+09:48:57.016  D2=1 (없음)  D7=0 D8=0
+09:48:57.017  ------------------
+09:48:57.017  [ARCL>] Enter password
+09:48:57.079  [ARCL<] (password)
+09:48:57.080  [ARCL>] :
+09:48:57.180  [ARCL>] Welcome to the server.
+09:48:57.328  [ARCL>] You can type 'help' at any time for the following help list.
+09:48:57.329  [ARCL>] Commands:
+09:48:57.330  [ARCL>] addCustomCommand          Adds a custom command that'll send a message out ARCL when called
+09:48:57.331  [ARCL>] addCustomStringCommand          Adds a custom string command that'll send a message out ARCL when called
+09:48:57.377  [ARCL>] analogInputList          Lists the named analog inputs
+09:48:57.425  [ARCL>] analogInputQueryRaw          Queries the state of an analog input by raw
+09:48:57.473  [ARCL>] analogInputQueryVoltage          Queries the state of an analog input by voltage
+09:48:57.475  [ARCL>] applicationBlockDrivingClear          Clears an application blockDriving [abdc]
+09:48:57.730  [ARCL>] applicationBlockDrivingSet          Sets an application blockDriving [abds]
+09:48:57.732  [ARCL>] applicationFaultClear          Clears an application fault [afc]
+09:48:57.733  [ARCL>] applicationFaultQuery          Gets the list of any application faults currently triggered [afq]
+09:48:57.733  [ARCL>] applicationFaultSet          Sets an application fault [afs]
+09:48:57.782  [ARCL>]    arclSendText          Sends the given message to all ARCL clients
+09:48:57.784  [ARCL>]        arclStat          Show ARCL status [ast]
+09:48:57.826  [ARCL>]   centralServer          Gets information about the central server connection
+09:48:57.873  [ARCL>] connectOutgoing          (re)connects a socket to the given outside server
+09:48:57.922  [ARCL>]      createInfo          creates a piece of information
+09:48:57.923  [ARCL>]            dock          Sends the robot to the dock
+09:48:57.982  [ARCL>]          doTask          does a task
+09:48:58.031  [ARCL>]   doTaskInstant          does an instant task (doesn't interrupt modes)
+09:48:58.033  [ARCL>]            echo          with no args gets echo, with args sets echo
+09:48:58.079  [ARCL>]    enableMotors          Enables the motors so the robot can drive again
+09:48:58.080  [ARCL>]    executeMacro          executes a given macro
+09:48:58.124  [ARCL>] executeMacroTemplate          executes a specified macro template with the given parameters
+09:48:58.247  [ARCL>]        extIOAdd          Adds the external digital inputs and outputs [eda]
+09:48:58.248  [ARCL>] extIOInputUpdate          Updates the external digital inputs [ediu]
+09:48:58.294  [ARCL>] extIOInputUpdateBit          Updates an external digital input bit, e.g. bit 32 most significant bit, bit 1 least [edib]
+09:48:58.502  [ARCL>] extIOInputUpdateByte          Updates an external digital input byte, e.g. byte 4 in a 32-bit bank is most significant [edi8]
+09:48:58.503  [ARCL>] extIOOutputUpdate          Updates the external digital outputs [edou]
+09:48:58.656  [ARCL>] extIOOutputUpdateBit          Updates an external digital output bit, e.g. bit 32 most significant bit, bit 1 least [edob]
+09:48:58.656  [ARCL>] extIOOutputUpdateByte          Updates an external digital output byte, e.g. byte 4 in a 32-bit bank is most significant [edo8]
+09:48:58.761  [ARCL>]     extIORemove          Removes the external digital inputs and outputs [edr]
+09:48:58.762  [ARCL>]       faultsGet          Gets the list of any faults currently triggered [fg]
+09:48:58.762  [ARCL>] getConfigSectionInfo          Gets the info about a section of the config
+09:48:58.807  [ARCL>] getConfigSectionList          Gets the list of sections in the config
+09:48:58.856  [ARCL>] getConfigSectionValues          Gets the values in a section of the config
+09:48:58.857  [ARCL>] getDataStoreFieldInfo          Gets the info on a field in the Data Store [dsfi]
+09:48:58.903  [ARCL>] getDataStoreFieldList          Gets the list of field names in the Data Store [dsfl]
+09:48:59.165  [ARCL>] getDataStoreFieldValues          Gets the values of a field in the Data Store [dsfv]
+09:48:59.282  [ARCL>] getDataStoreGroupInfo          Gets the info on a group in the Data Store [dsgi]
+09:48:59.284  [ARCL>] getDataStoreGroupList          Gets the list of groups in the Data Store [dsgl]
+09:48:59.286  [ARCL>] getDataStoreGroupValues          Gets the values of a group in the Data Store [dsgv]
+09:48:59.287  [ARCL>] getDataStoreTripGroupList          Gets the list of groups with trip values in the Data Store [dstgl]
+09:48:59.287  [ARCL>]     getDateTime          gets the date and time
+09:48:59.288  [ARCL>]        getGoals          gets a list of goals in the map (for use with goto)
+09:48:59.377  [ARCL>]         getInfo          Gets a piece of information
+09:48:59.378  [ARCL>]     getInfoList          Gets the list of info available from 'getInfo'
+09:48:59.378  [ARCL>]       getMacros          gets a list of macros in the map (for use with executeMacro)
+09:48:59.479  [ARCL>] getMacroTemplates          gets a list of macro templates in the map (for use with executeMacroTemplates)
+09:48:59.481  [ARCL>]  getPoseEncoder          Gets the encoder pose of the robot
+09:48:59.527  [ARCL>]       getRoutes          gets the routes the robot has
+09:48:59.728  [ARCL>]              go          Stops the robot from any wait it is doing then resume patrolling or makes the robot idle 2 minutes so that it will resume doing queued jobs (with the right parameters).  See 
+09:48:59.774  [ARCL>] goalDistanceRemaining          Gets the distance remaining to robots goals
+09:48:59.819  [ARCL>] goalDistanceRemainingLocal          Gets the distance remaining to this robot's goal
+09:48:59.864  [ARCL>]            help          gives the listing of available commands (optionally with prefix)
+09:48:59.864  [ARCL>]       inputList          Lists the named digital inputs [inL]
+09:48:59.910  [ARCL>]      inputQuery          Queries the state of a named digital input [inQ]
+09:48:59.961  [ARCL>]  localizeAtGoal          Localizes to a given goal [lag]
+09:49:00.091  [ARCL>]             log          Logs the message to the normal log file
+09:49:00.093  [ARCL>]   mapObjectInfo          Gets the information about a map object specified by name.
+09:49:00.094  [ARCL>]   mapObjectList          Gets a list the map objects of a given type.
+09:49:00.095  [ARCL>] mapObjectTypeInfo          Gets information about a particular type of map object.
+09:49:00.153  [ARCL>] mapObjectTypeList          Gets a list of the types of map objects in the map.
+09:49:00.209  [ARCL>] mapObjectUpdate          Creates or updates a map object with the specified data.
+09:49:00.293  [ARCL>]        modeLock          Locks the current mode
+09:49:00.399  [ARCL>]       modeQuery          Queries the current mode and it's lock status
+09:49:00.400  [ARCL>]      modeUnlock          Unlocks the current mode
+09:49:00.401  [ARCL>]  newConfigParam          Adds a new param to the config (shows up in MP)
+09:49:00.499  [ARCL>] newConfigParamEnd          Finishes adding multiple params to the config. Must be paired with a newConfigParamStart.
+09:49:00.549  [ARCL>] newConfigParamStart          Starts adding multiple params to the config. Optional. If specified, must be followed by a newConfigParamEnd.
+09:49:00.600  [ARCL>] newConfigSectionComment          Adds a comment to a section (shows up in MP)
+09:49:00.601  [ARCL>]        odometer          Shows the robot trip odometer
+09:49:00.705  [ARCL>]   odometerReset          Resets the robot trip odometer
+09:49:00.707  [ARCL>]   oneLineStatus          Gets the status of the robot on one line
+09:49:00.708  [ARCL>]      outputList          Lists the named outputs [outL]
+09:49:00.751  [ARCL>]       outputOff          Turns off a named digital output [outOff]
+09:49:00.804  [ARCL>]        outputOn          Turns on a named digital output [outOn]
+09:49:00.805  [ARCL>]     outputQuery          Queries the state of a named output [outQ]
+09:49:00.928  [ARCL>]          patrol          patrols the given route
+09:49:01.014  [ARCL>]      patrolOnce          Patrols the given route once, starts at optional index
+09:49:01.015  [ARCL>]    patrolResume          Resumes the last patrol
+09:49:01.070  [ARCL>] payloadQueryLocal          Queries the payload for this robot [pql]
+09:49:01.216  [ARCL>]   payloadRemove          Empties a payload slot for this robot [pr]
+09:49:01.217  [ARCL>]      payloadSet          Sets the payload for this robot [ps]
+09:49:01.219  [ARCL>] payloadSlotCountLocal          Queries for number of payload slots [pscl]
+09:49:01.220  [ARCL>]            play          Plays the given wave file already on the robot
+09:49:01.221  [ARCL>]     popupSimple          Creates a simple popup
+09:49:01.319  [ARCL>] queryDockStatus          Gets the docking status
+09:49:01.320  [ARCL>]     queryFaults          Shows the faults of all the robots or a single robot [qf]
+09:49:01.322  [ARCL>]     queryMotors          Queries the state of the motors
+09:49:01.449  [ARCL>]     queueCancel          Cancels an item by type and value [qc]
+09:49:01.450  [ARCL>] queueCancelLocal          Cancels an item by type and value [qcl]
+09:49:01.452  [ARCL>] queueCancelMultiSegment          Cancels a multi goal job segment by id [qcms]
+09:49:01.502  [ARCL>]    queueDropoff          Queues the robot to the dropoff goal [qd]
+09:49:01.591  [ARCL>]     queueModify          Modifies a current or pending job segment [qmod]
+09:49:01.643  [ARCL>] queueModifyLocal          Modifies a current or pending job segment [qmodl]
+09:49:01.730  [ARCL>]      queueMulti          Queues multiple goals for any appropriate robot to do [qm]
+09:49:01.731  [ARCL>]     queuePickup          Queues a pickup goal for any appropriate robot [qp]
+09:49:01.778  [ARCL>] queuePickupDropoff          Queues a pickup dropoff goal pair for any appropriate robot to do [qpd]
+09:49:01.828  [ARCL>]      queueQuery          Queries the queue by type and value [qq]
+09:49:01.829  [ARCL>] queueQueryLocal          Queries the queue by type and value [qql]
+09:49:01.878  [ARCL>]       queueShow          Shows the Queue [qs]
+09:49:02.133  [ARCL>] queueShowCompleted          Shows the Queue Completed [qsc]
+09:49:02.135  [ARCL>]  queueShowRobot          Shows the status of all the robots [qsr]
+09:49:02.136  [ARCL>] queueShowRobotLocal          Queries the status of the robot [qsrl]
+09:49:02.138  [ARCL>]            quit          closes this connection to the server
+09:49:02.139  [ARCL>]             say          Says the given string
+09:49:02.241  [ARCL>]        shutdown          shuts down the robot
+09:49:02.242  [ARCL>]          status          Gets the status of the robot
+09:49:02.342  [ARCL>]            stay          Makes the robot wait for a minute, then resume patrol or become idle 2 minutes so that it will resume queued jobs (with the right parameters).  See also go.
+09:49:02.343  [ARCL>]            stop          Stops the robot
+09:49:02.390  [ARCL>] switchableForbiddenList          Gets the list and state of switchable forbiddens [sfL]
+09:49:02.390  [ARCL>] switchForbiddenOff          Switch a specific switchable forbidden off [sfOff]
+09:49:02.623  [ARCL>] switchForbiddenOn          Switch a specific switchable forbidden on [sfOn]
+09:49:02.624  [ARCL>] switchForbiddensOffByPrefix          Switch off switchable forbiddens by prefix [sfOffP]
+09:49:02.625  [ARCL>] switchForbiddensOnByPrefix          Switch on switchable forbiddens by prefix [sfOnP]
+09:49:02.625  [ARCL>]       tripReset          Resets the trip values in the Data Store [tr]
+09:49:02.752  [ARCL>]          undock          Undocks the robot (done automatically too)
+09:49:02.753  [ARCL>]      updateInfo          updates a piece of information
+09:49:02.754  [ARCL>]  waitTaskCancel          Cancels the wait task (if it's active, causing it to succeed)
+09:49:02.754  [ARCL>]    waitTaskFail          Fails the wait task (if it's active)
+09:49:02.755  [ARCL>]   waitTaskState          Gets the state of the wait task
+09:49:02.854  [ARCL>]         wapInfo          Information of wireless access point [wi]
+09:49:02.855  [ARCL>] End of commands
+09:49:02.856  [ARCL] 로그인 완료
+09:49:34.745  >> ?
+09:49:35.005  ----- STATUS -----
+09:49:35.111  상태 AT_WAIT  목표 -  컨베이어 IDLE
+09:49:35.112  PLC OK  ARCL READY  허용 X (오토 OFF / 일시정지 / 통신)
+09:49:35.114  입력 M451=0 M454=0 M309=0 M712=0 M1502=0 M1504=0 M1506=0 M1507=0
+09:49:35.114  출력 M1500=1 M1501=0 M1503=0 M1505=0 M1508=0 M1509=0 M606=0
+09:49:35.115  D2=1 (없음)  D7=0 D8=0
+09:49:35.115  ------------------
+09:49:41.094  >> ?
+09:49:41.180  ----- STATUS -----
+09:49:41.260  상태 AT_WAIT  목표 -  컨베이어 IDLE
+09:49:41.261  PLC OK  ARCL READY  허용 X (오토 OFF / 일시정지 / 통신)
+09:49:41.262  입력 M451=0 M454=0 M309=0 M712=0 M1502=0 M1504=0 M1506=0 M1507=0
+09:49:41.262  출력 M1500=1 M1501=0 M1503=0 M1505=0 M1508=0 M1509=0 M606=0
+09:49:41.263  D2=1 (없음)  D7=0 D8=0
+09:49:41.264  ------------------
+09:51:23.239  [SENSOR] 감지 (D2=0)
+09:51:23.853  [SENSOR] 없음 (D2=1)
+09:51:24.877  [SENSOR] 감지 (D2=0)
+09:51:26.619  [SENSOR] 없음 (D2=1)
+09:51:27.541  [SENSOR] 감지 (D2=0)
+09:51:28.462  [SENSOR] 없음 (D2=1)
+09:51:29.077  [SENSOR] 감지 (D2=0)
+09:51:30.100  [SENSOR] 없음 (D2=1)
+09:51:49.143  ## 연결 끊김: 통신 끊김 ([WinError 10054] 현재 연결은 원격 호스트에 의해 강제로 끊겼습니다)
