@@ -46,6 +46,7 @@ W_AGREE = 4.0         # 앞·뒷면 폭(W) 이음선: 이웃 줄 중앙값에서
 #   측정선과 탐색창을 같이 옮긴다. (카메라 위치 보정 align_frame 은 배경 기준이라 차가 밀린 것은 못 잡는다)
 CAR_DX_MAX = 30.0     # 이보다 많이 밀리면(약 12mm) 차문 이음선을 잘못 잡았을 수 있으므로 옮기지 않는다
 CAR_DX_MIN = 0.5      # 이보다 작은 이동은 무시
+SEAM_AGREE = 3.0      # 12/10 저녁: 측면 보닛 이음선이 이웃 줄(기준 대비 차이의 중앙값)에서 이만큼(px) 넘게 벗어나면 다시 찾음
 
 # 기본 설정 (2026-12-07 학원 카메라, 1280x720).
 #   front/side 의 *_dy 값은 '지그 아랫선 위로 몇 px' (클수록 위). box(차문)는 이미지 절대 좌표 (넓은 탐색 구간).
@@ -402,6 +403,26 @@ def _measure_side(S, V, L, jb, cfg, ref, dx=0.0):
             out["L"].append({"y": y, "ok": False, "why": "앞유리 쪽 이음선 없음"})
             continue
         out["L"].append({"y": y, "ok": True, "x_front": xff, "x_seam": float(xs), "len": float(abs(xs - xff))})
+    # 12/10 저녁: 앞유리 쪽 이음선은 대각선이라 줄마다 x 가 다르지만, 기준 이음선(L_seam)과의 '차이'는 모든 줄이 같아야 한다
+    # (차가 밀리면 이음선 전체가 같이 밀림). 몇 줄만 탐색창 끝의 엉뚱한 골짜기를 잡으면(초록 차 실측: 4줄이 12~16px 벗어남)
+    # 길이가 12mm 길게 나와 NG 가 났다. 이웃 줄 중앙값에서 SEAM_AGREE px 넘게 벗어난 줄은 그 중앙값 근처에서 다시 찾는다.
+    if ref and ref.get("L_seam"):
+        offs = [(r, float(r["x_seam"]) - (ref["L_seam"][i] + dx)) for i, r in enumerate(out["L"])
+                if r["ok"] and i < len(ref["L_seam"]) and ref["L_seam"][i] is not None]
+        if len(offs) >= 3:
+            med = float(np.median([o for _, o in offs]))
+            for i, r in enumerate(out["L"]):
+                if not r["ok"] or i >= len(ref["L_seam"]) or ref["L_seam"][i] is None:
+                    continue
+                exp_x = ref["L_seam"][i] + dx + med
+                if abs(float(r["x_seam"]) - exp_x) <= SEAM_AGREE:
+                    continue
+                xs = _seam_in(L[r["y"]].astype(float), exp_x - SEAM_AGREE, exp_x + SEAM_AGREE + 1, reach=8,
+                              min_dip=SIDE_SEAM_DIP)
+                if xs is None:
+                    r.update(ok=False, why="이음선이 이웃 줄과 다름 (엉뚱한 선)")
+                    continue
+                r.update(x_seam=float(xs), len=float(abs(xs - r["x_front"])))
     lv = [r for r in out["L"] if r["ok"]]
     if len(lv) < len(dys) / 2:
         return out, f"길이 측정선 {len(lv)}/{len(dys)}개만 찾음 (없음/미검출)"
