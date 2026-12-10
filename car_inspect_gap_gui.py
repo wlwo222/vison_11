@@ -485,9 +485,13 @@ class LiveWorker(threading.Thread):
 
     def _save_err(self, n, view, frame, kind, msg):
         """12/10: 차 없음 / 검사 불가 프레임도 ng_log 에 저장 (원인 분석용). 빈 지그를 계속 쌓지 않도록
-        PLC 검사 중(live_step)일 때만 저장한다. ng_log.txt 에는 '[차없음] 이유' 처럼 적는다."""
+        PLC 1차/2차 검사가 시작된 뒤 판정 시간(window_end) 안에서만 저장한다 (로터리 회전 중·대기 중 화면은 저장 안 함).
+        ng_log.txt 에는 '[차없음] 이유' 처럼 적는다."""
         plc = getattr(self.app, "plc", None)
         if plc is None or not getattr(plc, "running", False) or not getattr(plc, "live_step", None):
+            return
+        t_end = (getattr(plc, "status", None) or {}).get("window_end")
+        if not isinstance(t_end, (int, float)) or time.time() > t_end:
             return
         self._save_ng(n, view, frame, {"reason": f"[{kind}] {msg}"})
 
