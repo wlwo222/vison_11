@@ -483,6 +483,15 @@ class LiveWorker(threading.Thread):
         except Exception:  # noqa: BLE001  (로그 저장 실패가 검사를 멈추면 안 됨)
             pass
 
+    def _plc_window_ok(self):
+        """12/10 밤: PLC 자동 검사 중이면 1차/2차 판정 시간 안의 프레임만 ng_log 에 저장 (로봇 로딩·로터리 회전·
+        2차 후 프론트/좌측 복귀 직후 같은 프레임은 PLC 판정에 안 쓰이므로 저장 안 함). PLC 를 안 쓰면 예전처럼 항상 저장."""
+        plc = getattr(self.app, "plc", None)
+        if plc is None or not getattr(plc, "running", False):
+            return True
+        t_end = (getattr(plc, "status", None) or {}).get("window_end")
+        return bool(getattr(plc, "live_step", None)) and isinstance(t_end, (int, float)) and time.time() <= t_end
+
     def _save_err(self, n, view, frame, kind, msg):
         """12/10: 차 없음 / 검사 불가 프레임도 ng_log 에 저장 (원인 분석용). 빈 지그를 계속 쌓지 않도록
         PLC 1차/2차 검사가 시작된 뒤 판정 시간(window_end) 안에서만 저장한다 (로터리 회전 중·대기 중 화면은 저장 안 함).
@@ -521,7 +530,7 @@ class LiveWorker(threading.Thread):
                         raise LiveInfo(f"{VIEW_KO[view]} ROI 가 설정되지 않았습니다 (탭 2에서 ROI 지정)")
                     res, ov = inspect_frame(ref, fr, **snap["params"])
                     self.hist[n].append(res["verdict"])
-                    if res["verdict"] == "NG":
+                    if res["verdict"] == "NG" and self._plc_window_ok():
                         self._save_ng(n, view, fr, res)
                     h = self.hist[n]
                     stable = None if len(h) < 3 else ("NG" if sum(v == "NG" for v in h) >= self.NG_VOTES else "OK")

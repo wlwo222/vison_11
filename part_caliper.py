@@ -46,6 +46,7 @@ W_AGREE = 4.0         # 앞·뒷면 폭(W) 이음선: 이웃 줄 중앙값에서
 #   측정선과 탐색창을 같이 옮긴다. (카메라 위치 보정 align_frame 은 배경 기준이라 차가 밀린 것은 못 잡는다)
 CAR_DX_MAX = 30.0     # 이보다 많이 밀리면(약 12mm) 차문 이음선을 잘못 잡았을 수 있으므로 옮기지 않는다
 CAR_DX_MIN = 0.5      # 이보다 작은 이동은 무시
+REF_WIN_WIDE = 20     # 12/10 밤: 차 위치를 모를 때(차문 불량 샘플) 보닛 이음선 탐색 폭 (기준 ±20px, 약 8mm)
 SEAM_AGREE = 3.0      # 12/10 저녁: 측면 보닛 이음선이 이웃 줄(기준 대비 차이의 중앙값)에서 이만큼(px) 넘게 벗어나면 다시 찾음
 
 # 기본 설정 (2026-12-07 학원 카메라, 1280x720).
@@ -375,7 +376,7 @@ def _measure_front(S, V, L, jb, cfg, ref):
 
 
 # ---------------- 측면 ----------------
-def _measure_side(S, V, L, jb, cfg, ref, dx=0.0):
+def _measure_side(S, V, L, jb, cfg, ref, dx=0.0, win=REF_WIN):
     """dx: 기준 대비 차가 가로로 밀린 양(px, 12/10). 앞 끝 탐색 구간과 이음선 탐색창을 그만큼 옮긴다."""
     if dx:
         cfg = {**cfg, "x_out": int(round(cfg["x_out"] + dx)), "x_in": int(round(cfg["x_in"] + dx)), "seam_x": [int(round(x + dx)) for x in cfg["seam_x"]]}
@@ -402,7 +403,7 @@ def _measure_side(S, V, L, jb, cfg, ref, dx=0.0):
         if (a_ - half) * (b_ - half) < 0 and a_ != b_:
             xff = (xf - d) + d * (half - a_) / (b_ - a_)
         if ref and ref.get("L_seam") and ref["L_seam"][i] is not None:
-            lo, hi = ref["L_seam"][i] + dx - REF_WIN, ref["L_seam"][i] + dx + REF_WIN
+            lo, hi = ref["L_seam"][i] + dx - win, ref["L_seam"][i] + dx + win
         else:
             lo, hi = cfg["seam_x"]
         xs = _seam_in(L[y].astype(float), lo, hi, reach=8, min_dip=SIDE_SEAM_DIP)
@@ -661,7 +662,9 @@ def measure_part(bgr, gap_res, part, view, ppm, cfg=None, ref=None, img_cache=No
                 meas["gap_w"], meas["gap_d"], _n = _seam_gap(L, meas.get("H") or [])
             tol_mm = float(cfg.get("tol_front_mm", DEFAULT["tol_front_mm"]))
         else:
-            meas, err = _measure_side(S, V, L, jb, vc, ref, dx)
+            # 차 위치를 못 구하면(차문 불량 등으로 차문 이음선을 못 찾음) 보닛 이음선을 넓게(±20px) 찾는다.
+            # 엉뚱한 골짜기는 아래 '이웃 줄과 다른 줄 다시 찾기'(SEAM_AGREE)가 걸러 낸다.
+            meas, err = _measure_side(S, V, L, jb, vc, ref, dx, REF_WIN if car_c is not None else REF_WIN_WIDE)
             tol_mm = float(cfg.get("tol_side_mm", DEFAULT["tol_side_mm"]))
     if car_c is not None and isinstance(meas, dict):
         meas["x_c"], meas["dx"] = float(car_c), float(dx)
