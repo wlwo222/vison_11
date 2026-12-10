@@ -16,7 +16,7 @@ MODULE MainModule
 	CONST robtarget amr_con:=[[797.26,-78.29,235.05],[3.28371E-06,0.984494,-0.175416,-4.88797E-05],[-1,0,2,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]];
 	CONST robtarget test_home:=[[460.39,-17.40,314.14],[0.000142069,-0.80166,-0.59778,-2.65078E-05],[-1,0,1,0],[9E+09,9E+09,9E+09,9E+09,9E+09,9E+09]];
 
-    ! ===== ArUco position correction (PC aruco_align.py, port 5000) =====
+    ! ==== ArUco position correction (PC aruco_align.py, port 5000) =====
     ! ARU_PC_IP = inspection PC running the GUI (tab 3 robot server)
     LOCAL CONST string ARU_PC_IP := "192.168.3.112";
     LOCAL CONST num ARU_PC_PORT := 5000;
