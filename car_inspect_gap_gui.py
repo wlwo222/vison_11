@@ -60,8 +60,11 @@ DEFAULT_GAP = {
     # 부품(보닛·차문·트렁크) 캘리퍼 검사 (12/7 추가). 기준(refs[부품][면])은 탭 2 [부품 기준 저장]으로 정상품에서 저장.
     # 기준 없는 부품·면은 값만 보여 주고 판정 안 함. off 에 부품 이름(hood/door/trunk)을 넣으면 그 부품 검사 끔
     # tol_ver 2 (12/7 저녁): 민감도 완화 - 측면 1.5 -> 2.0mm, 앞뒷면 2.0 -> 2.5mm. 예전 버전으로 저장된 허용치는 새 값으로 바꿈
-    "parts": {"enabled": True, "tol_front_mm": 2.5, "tol_side_mm": 2.5, "min_lines": 3, "off": [], "refs": {},
-              "tol_ver": 3},
+    # tol_ver 4 (12/10): 불량 샘플은 모양·이격이 크게 다르게 만들 예정 -> 부품 허용치 2.5 -> 6.0mm (정상품이 차 자세·카메라 처짐으로
+    #                    최대 4.4mm 까지 나와 오검출). 예전 버전(2.5mm)으로 저장된 값은 자동으로 6.0mm 로 바뀐다.
+    # tol_ver 5 (12/10 저녁): 사용자 요청 '1cm 차이 나면 불량' -> 부품 허용치 6.0 -> 10.0mm
+    "parts": {"enabled": True, "tol_front_mm": 10.0, "tol_side_mm": 10.0, "min_lines": 3, "off": [], "refs": {},
+              "tol_ver": 5},
 }
 
 
@@ -480,6 +483,27 @@ class LiveWorker(threading.Thread):
         except Exception:  # noqa: BLE001  (로그 저장 실패가 검사를 멈추면 안 됨)
             pass
 
+    def _plc_window_ok(self):
+        """12/10 밤: PLC 자동 검사 중이면 1차/2차 판정 시간 안의 프레임만 ng_log 에 저장 (로봇 로딩·로터리 회전·
+        2차 후 프론트/좌측 복귀 직후 같은 프레임은 PLC 판정에 안 쓰이므로 저장 안 함). PLC 를 안 쓰면 예전처럼 항상 저장."""
+        plc = getattr(self.app, "plc", None)
+        if plc is None or not getattr(plc, "running", False):
+            return True
+        t_end = (getattr(plc, "status", None) or {}).get("window_end")
+        return bool(getattr(plc, "live_step", None)) and isinstance(t_end, (int, float)) and time.time() <= t_end
+
+    def _save_err(self, n, view, frame, kind, msg):
+        """12/10: 차 없음 / 검사 불가 프레임도 ng_log 에 저장 (원인 분석용). 빈 지그를 계속 쌓지 않도록
+        PLC 1차/2차 검사가 시작된 뒤 판정 시간(window_end) 안에서만 저장한다 (로터리 회전 중·대기 중 화면은 저장 안 함).
+        ng_log.txt 에는 '[차없음] 이유' 처럼 적는다."""
+        plc = getattr(self.app, "plc", None)
+        if plc is None or not getattr(plc, "running", False) or not getattr(plc, "live_step", None):
+            return
+        t_end = (getattr(plc, "status", None) or {}).get("window_end")
+        if not isinstance(t_end, (int, float)) or time.time() > t_end:
+            return
+        self._save_ng(n, view, frame, {"reason": f"[{kind}] {msg}"})
+
     def run(self):
         self.ng_last = {}
         while not self.stop_evt.is_set():
@@ -506,7 +530,7 @@ class LiveWorker(threading.Thread):
                         raise LiveInfo(f"{VIEW_KO[view]} ROI 가 설정되지 않았습니다 (탭 2에서 ROI 지정)")
                     res, ov = inspect_frame(ref, fr, **snap["params"])
                     self.hist[n].append(res["verdict"])
-                    if res["verdict"] == "NG":
+                    if res["verdict"] == "NG" and self._plc_window_ok():
                         self._save_ng(n, view, fr, res)
                     h = self.hist[n]
                     stable = None if len(h) < 3 else ("NG" if sum(v == "NG" for v in h) >= self.NG_VOTES else "OK")
@@ -518,12 +542,14 @@ class LiveWorker(threading.Thread):
                 except gap.NoCarError as e:
                     self.hist[n].clear()
                     out = {"state": "msg", "kind": "nocar", "msg": str(e), "view": view, "t": time.time()}
+                    self._save_err(n, view, fr, "차없음", str(e))
                 except LiveInfo as e:
                     self.hist[n].clear()
                     out = {"state": "msg", "kind": "noref", "msg": str(e), "view": view, "t": time.time()}
                 except Exception as e:  # noqa: BLE001
                     self.hist[n].clear()
                     out = {"state": "msg", "kind": "other", "msg": f"검사 불가: {e}", "view": view, "t": time.time()}
+                    self._save_err(n, view, fr, "검사불가", str(e))
                 self.last[n]["seq"], self.last[n]["view"] = seq, view
                 self.app.live_res[n] = out
                 try:
@@ -1012,6 +1038,9 @@ class App:
         self.plc = plc_auto.PlcAuto(self, self.plc_ip.get().strip(), port, series, settle_s=settle,
                                   mode={"바이너리": "bin", "ASCII": "ascii"}.get(self.plc_code.get(), "auto"))
         self.plc.start()
+        for n in (1, 2):                              # 12/10: 시작할 때 1차 면(프론트/좌측)으로 맞추고 실시간 검사 켬
+            self.live_view[n].set(plc_auto.STEPS[1]["views"][n])
+            self.live_on[n].set(True)
         self.plc_btn.configure(text="PLC 자동 검사 중지")
         self.log(f"PLC 자동 검사 시작: {self.plc_ip.get()}:{port}")
 
@@ -1047,10 +1076,13 @@ class App:
                 for n in (1, 2):
                     self.live_on[n].set(True)
                     self.live_view[n].set(plc_auto.STEPS[step]["views"][n])
-            elif self._plc_was_live:                  # 검사가 막 끝났을 때만 끈다 (그 외에는 수동 체크를 건드리지 않음)
-                for n in (1, 2):
-                    self.live_on[n].set(False)
-            self._plc_was_live = step is not None
+            elif self._plc_was_live:                  # 검사가 막 끝났을 때 (그 외에는 수동 체크를 건드리지 않음)
+                # 12/10: 실시간 검사는 끄지 않는다 (화면 계속 확인). 2차(백/우측)가 끝나면 다음 차를 위해
+                #        1차 면(프론트/좌측)으로 되돌려 둔다. PLC 에는 검사 창 안의 결과만 쓰이므로 회전 중 값은 안 보낸다.
+                if self._plc_was_live == 2:
+                    for n in (1, 2):
+                        self.live_view[n].set(plc_auto.STEPS[1]["views"][n])
+            self._plc_was_live = step if step is not None else False
         while plc.events:
             self.log(plc.events.popleft())
         st = plc.status
