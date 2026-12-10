@@ -1029,6 +1029,9 @@ class App:
         self.plc = plc_auto.PlcAuto(self, self.plc_ip.get().strip(), port, series, settle_s=settle,
                                   mode={"바이너리": "bin", "ASCII": "ascii"}.get(self.plc_code.get(), "auto"))
         self.plc.start()
+        for n in (1, 2):                              # 12/10: 시작할 때 1차 면(프론트/좌측)으로 맞추고 실시간 검사 켬
+            self.live_view[n].set(plc_auto.STEPS[1]["views"][n])
+            self.live_on[n].set(True)
         self.plc_btn.configure(text="PLC 자동 검사 중지")
         self.log(f"PLC 자동 검사 시작: {self.plc_ip.get()}:{port}")
 
@@ -1064,10 +1067,13 @@ class App:
                 for n in (1, 2):
                     self.live_on[n].set(True)
                     self.live_view[n].set(plc_auto.STEPS[step]["views"][n])
-            elif self._plc_was_live:                  # 검사가 막 끝났을 때만 끈다 (그 외에는 수동 체크를 건드리지 않음)
-                for n in (1, 2):
-                    self.live_on[n].set(False)
-            self._plc_was_live = step is not None
+            elif self._plc_was_live:                  # 검사가 막 끝났을 때 (그 외에는 수동 체크를 건드리지 않음)
+                # 12/10: 실시간 검사는 끄지 않는다 (화면 계속 확인). 2차(백/우측)가 끝나면 다음 차를 위해
+                #        1차 면(프론트/좌측)으로 되돌려 둔다. PLC 에는 검사 창 안의 결과만 쓰이므로 회전 중 값은 안 보낸다.
+                if self._plc_was_live == 2:
+                    for n in (1, 2):
+                        self.live_view[n].set(plc_auto.STEPS[1]["views"][n])
+            self._plc_was_live = step if step is not None else False
         while plc.events:
             self.log(plc.events.popleft())
         st = plc.status
