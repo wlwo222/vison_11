@@ -63,7 +63,8 @@ LIFT_EXTRAP = 1.0           # 끝단 외삽은 양쪽으로 측정점 범위 길
 JIG_TILT_MIN_SPAN = 0.5     # 지그 아랫선 측정점이 차 이음선 폭의 50% 이상 걸쳐 있어야 지그 기준 기울기를 믿는다
 ARCH_SLOPE = 0.3            # 이웃 측정선끼리 틈 윗끝 높이가 x 1px 당 0.3px 넘게 변하면 '바퀴 아치 가장자리'(둥근 선)로 보고 제외.
                             # 실제 이음선 틈은 쐐기형이라도 기울기가 0.01 수준. (12/7 빨간 차, 바퀴 없는 아치를 11mm 틈으로 오판)
-JIG_TILT_NG_MM = 2.5        # 지그 기준 기울기 허용치(mm). 12/7 저녁: 이격 허용치(1.5)와 따로, 덜 민감하게
+JIG_TILT_NG_MM = 5.0        # 12/10 저녁 2.5 -> 5.0 (차가 살짝 돌아간 정상품이 2.4~3.2mm 까지 나와 오검출).
+                            # 지그 기준 기울기 허용치(mm). 12/7 저녁: 이격 허용치(1.5)와 따로, 덜 민감하게
 JIG_TILT_MIN_W = {"side": 450, "front": 100}   # 차 이음선이 이 px 보다 짧게 보이면(바퀴가 가림) 지그 기준 기울기는 판정 제외.
                             # 실측: 측면 바퀴 없음 587~665px / 바퀴 있음 305~399px, 앞뒤면 139~148px(바퀴 영향 없음)
 LIFT_NG_MM = 2.0            # 상판 들뜸·기울기 허용치(mm). 12/7 저녁: 바퀴 달린 정상품이 1.46mm 까지 나와 1.5 -> 2.0 (자석 1개 2.5mm 는 잡힘)
@@ -248,6 +249,7 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
         return res, _overlay(bgr, roi, [], None, res)
     cand_x, cand_y = np.array(cand_x), np.array(cand_y)
     a, b = _fit_line(cand_x, cand_y)
+    res["base_line"], res["jig_h"] = [float(a), float(b)], float(jig_h)   # 12/10: 부품 검사용 (지그 아랫선을 못 찾을 때 대신 씀)
     occl = np.ones(len(cols), bool)
     for i, c in enumerate(cols):                             # 직선에 맞는 후보가 없는 열 = 바퀴 등에 가려짐
         ys = cand_y[cand_x == c]

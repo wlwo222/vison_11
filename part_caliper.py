@@ -52,8 +52,8 @@ SEAM_AGREE = 3.0      # 12/10 저녁: 측면 보닛 이음선이 이웃 줄(기�
 #   front/side 의 *_dy 값은 '지그 아랫선 위로 몇 px' (클수록 위). box(차문)는 이미지 절대 좌표 (넓은 탐색 구간).
 DEFAULT = {
     "enabled": True,
-    "tol_front_mm": 6.0,       # 12/10 2.5 -> 6.0 (불량 샘플은 크게 만듦, 정상품 최대 4.4mm 오차 흡수). 앞·뒷면 허용치 (1px ≈ 0.36mm -> 약 7px). 12/7 저녁 2.0 -> 2.5 (민감도 완화)
-    "tol_side_mm": 6.0,        # 12/10 2.5 -> 6.0. 측면 허용치 (1px ≈ 0.42mm -> 약 6px). 12/7 저녁 1.5 -> 2.0, 12/8 2.0 -> 2.5 (차가 살짝 돌아가도 OK)
+    "tol_front_mm": 10.0,      # 12/10 저녁 6.0 -> 10.0 (1cm 차이 = 불량). 12/10 2.5 -> 6.0 (불량 샘플은 크게 만듦, 정상품 최대 4.4mm 오차 흡수). 앞·뒷면 허용치 (1px ≈ 0.36mm -> 약 7px). 12/7 저녁 2.0 -> 2.5 (민감도 완화)
+    "tol_side_mm": 10.0,       # 12/10 저녁 6.0 -> 10.0. 12/10 2.5 -> 6.0. 측면 허용치 (1px ≈ 0.42mm -> 약 6px). 12/7 저녁 1.5 -> 2.0, 12/8 2.0 -> 2.5 (차가 살짝 돌아가도 OK)
     "min_lines": 3,            # 허용치 넘은 측정선이 이 개수 이상이면 NG (W 처럼 줄이 적은 항목은 2개)
     "off": [],                 # 검사하지 않을 부품 이름 (예: ["trunk"])
 }
@@ -166,9 +166,16 @@ def _jig_bottom(gap_res, x):
     """지그 아랫선 y (전체 이미지 좌표). 못 찾았으면 None."""
     jb = gap_res.get("jig_bot_line")
     roi = gap_res.get("roi")
-    if jb is None or roi is None:
+    if roi is None:
         return None
     x0, y0 = roi[0], roi[1]
+    if jb is None:
+        # 12/10: 백(뒷면)은 지그 아래 검은 센서 블록이 지그 아랫선 가운데를 가려 가끔 못 찾는다 (13/33 프레임 '측정 불가').
+        # 그때는 지그 윗선(기준선) + 지그 높이로 아랫선 위치를 대신 쓴다.
+        bl, jh = gap_res.get("base_line"), gap_res.get("jig_h")
+        if bl is None or jh is None:
+            return None
+        return float(y0 + bl[0] * (x - x0) + bl[1] + jh)
     return float(y0 + jb[0] * (x - x0) + jb[1])
 
 

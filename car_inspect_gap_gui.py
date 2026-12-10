@@ -62,8 +62,9 @@ DEFAULT_GAP = {
     # tol_ver 2 (12/7 저녁): 민감도 완화 - 측면 1.5 -> 2.0mm, 앞뒷면 2.0 -> 2.5mm. 예전 버전으로 저장된 허용치는 새 값으로 바꿈
     # tol_ver 4 (12/10): 불량 샘플은 모양·이격이 크게 다르게 만들 예정 -> 부품 허용치 2.5 -> 6.0mm (정상품이 차 자세·카메라 처짐으로
     #                    최대 4.4mm 까지 나와 오검출). 예전 버전(2.5mm)으로 저장된 값은 자동으로 6.0mm 로 바뀐다.
-    "parts": {"enabled": True, "tol_front_mm": 6.0, "tol_side_mm": 6.0, "min_lines": 3, "off": [], "refs": {},
-              "tol_ver": 4},
+    # tol_ver 5 (12/10 저녁): 사용자 요청 '1cm 차이 나면 불량' -> 부품 허용치 6.0 -> 10.0mm
+    "parts": {"enabled": True, "tol_front_mm": 10.0, "tol_side_mm": 10.0, "min_lines": 3, "off": [], "refs": {},
+              "tol_ver": 5},
 }
 
 
