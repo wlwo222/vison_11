@@ -1534,14 +1534,7 @@ class App:
         _f, info = align_frame(view, img)
         if not info or not info.get("too_far"):
             return True
-        if not messagebox.askyesno(
-                title,
-                f"{VIEW_KO[view]}\n카메라 화면이 위치 기준 사진보다 가로 {info['dx']:+.0f} / 세로 {info['dy']:+.0f}px 밀려 있어"
-                f" 측정이 막혀 있습니다 (보정 한도 {ALIGN_MAX_PX:g}px).\n\n"
-                "지금 카메라 위치를 새 위치 기준으로 저장하고 계속할까요?\n\n"
-                "※ 카메라가 실수로 건드려진 거라면 '아니오'를 누르고 카메라를 원래 자리에 고정하세요.\n"
-                "※ '예'를 누르면 ROI·부품 기준이 지금 화면에 맞는지 꼭 다시 확인하세요."):
-            return False
+        # 12/11 사용자 요청: 확인창 없이 지금 카메라 위치를 새 기준으로 저장 (로그에만 남김)
         save_align_ref(view, img)
         self.log(f"[{VIEW_UI[view]}] 카메라 위치 기준 사진을 지금 화면으로 갱신 "
                  f"(기존 대비 가로 {info['dx']:+.0f} / 세로 {info['dy']:+.0f}px)")
@@ -1559,20 +1552,14 @@ class App:
         p = self.params()
         # 12/11: 기울기 저장은 이격·지그 기울기만 본다. 부품(차문 등) NG 때문에 '이격 NG' 로 막히지 않게 부품 검사는 끈다
         res, _ov = measure(SimpleNamespace(**{**vars(ref), "tilt_ref": None, "part_cfg": None}), img, p["tol_mm"], p["min_cols"])
-        if res.get("verdict") not in ("OK", "NG") or "jig_rel_slope" not in res:
-            messagebox.showerror("정상 기울기 저장 실패",
-                                 res.get("jig_tilt_text") or res.get("reason", "측정 불가") or "지그 아랫선을 찾지 못함")
-            return
-        if res["verdict"] == "NG":
-            messagebox.showerror("정상 기울기 저장 실패", "이 사진은 이격 NG 입니다. 정상품 사진으로 저장하세요.")
+        # 12/11 사용자 요청: 정상/NG 검증·확인창 없이 저장. 저장할 값(기울기)이 아예 없을 때만 안내
+        if res.get("jig_rel_slope") is None:
+            messagebox.showwarning("정상 기울기 저장",
+                                   "저장할 값이 없습니다 (지그 기울기를 못 잼).\n"
+                                   + (res.get("jig_tilt_text") or res.get("reason") or "지그 아랫선을 찾지 못함"))
             return
         new = float(res["jig_rel_slope"])
         old = self.cfg["views"][view].get("tilt_ref")
-        if not messagebox.askyesno("정상 기울기 저장",
-                                   f"{VIEW_KO[view]}\n지그 기준 상대 기울기: {new:+.4f}"
-                                   + (f" (기존 {old:+.4f})" if old is not None else " (처음 저장)")
-                                   + "\n\n이 차가 정상품(자석 없음)이 맞으면 저장하세요."):
-            return
         self.cfg["views"][view]["tilt_ref"] = round(new, 5)
         self.save_settings()
         self.log(f"[{VIEW_UI[view]}] 정상 기울기 저장 {new:+.4f}" + (f" (기존 {old:+.4f})" if old is not None else ""))
@@ -1589,11 +1576,9 @@ class App:
             return
         p = self.params()
         res, _ov = measure(SimpleNamespace(**{**vars(ref), "part_refs": {}}), img, p["tol_mm"], p["min_cols"])
+        # 12/11 사용자 요청: 이격 NG 여도 막지 않음. 측정 자체가 안 된 경우(부품 값 없음)만 아래에서 안내
         if res.get("verdict") not in ("OK", "NG"):
-            messagebox.showerror("부품 기준 저장 실패", res.get("reason", "측정 불가"))
-            return
-        if res["verdict"] == "NG":
-            messagebox.showerror("부품 기준 저장 실패", "이 사진은 이격 NG 입니다. 정상품 사진으로 저장하세요.\n" + res.get("reason", ""))
+            messagebox.showwarning("부품 기준 저장", "저장할 값이 없습니다 (측정 불가).\n" + str(res.get("reason", "")))
             return
         meas_all = res.get("_part_meas") or {}
         info = res.get("parts") or {}
@@ -1613,20 +1598,14 @@ class App:
                     segs.append(f"{kname[k]} {np.median(vals) / ref.ppm:.1f}mm ({len(vals)}/{len(r[k])}줄)")
             lines.append(f"{nm}: " + ", ".join(segs))
         if not new:
-            messagebox.showerror("부품 기준 저장 실패", "\n".join(fails) or "부품을 찾지 못함")
+            messagebox.showwarning("부품 기준 저장", "저장할 값이 없습니다.\n" + ("\n".join(fails) or "부품을 찾지 못함"))
             return
         refs = self.cfg.setdefault("parts", {}).setdefault("refs", {})
-        had = [parts.PARTS[pn]["name"] for pn in new if view in (refs.get(pn) or {})]
-        if not messagebox.askyesno("부품 기준 저장",
-                                   f"{VIEW_KO[view]}\n" + "\n".join(lines)
-                                   + (("\n\n저장 못 함: " + " / ".join(fails)) if fails else "")
-                                   + (f"\n(기존 기준 덮어씀: {', '.join(had)})" if had else "\n(처음 저장)")
-                                   + "\n\n부품이 모두 정상으로 끼워진 차가 맞으면 저장하세요."):
-            return
         for pn, r in new.items():
             refs.setdefault(pn, {})[view] = r
         self.save_settings()
-        self.log(f"[{VIEW_UI[view]}] 부품 기준 저장: " + " | ".join(lines))
+        self.log(f"[{VIEW_UI[view]}] 부품 기준 저장: " + " | ".join(lines)
+                 + (("  (못 찾음: " + " / ".join(fails) + ")") if fails else ""))
         self.run_view(view)
 
     def refresh_panel(self, view):
