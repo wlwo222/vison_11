@@ -1397,6 +1397,11 @@ class App:
             self.cfg["views"][view]["roi"] = [int(t) for t in roi] if roi else None
             self.save_settings()
             self.log(f"[{VIEW_UI[view]}] ROI = {self.cfg['views'][view]['roi']}")
+            # 12/11: ROI 는 지금 화면 좌표로 잡으므로 카메라 위치 기준 사진도 지금 화면으로 갱신
+            #        (안 하면 예전 기준 사진과 비교해 '카메라 위치 확인'(60px 초과)으로 측정이 막힘)
+            if roi and self._is_cam_src(view):
+                save_align_ref(view, img)
+                self.log(f"[{VIEW_UI[view]}] 카메라 위치 기준 사진도 지금 화면으로 갱신")
             self.overlays[view] = None
             self.results.pop(view, None)
             self.refresh_panel(view)
@@ -1519,12 +1524,37 @@ class App:
         self.log(f"[{VIEW_UI[view]}] px/mm 보정 {old:g} -> {ppm:.2f} (틈 {px:.1f}px = {known:g}mm)")
         self.run_view(view)
 
+    def _is_cam_src(self, view):
+        src = self.srcs[view] or ""
+        return "카메라" in src or src.startswith("실시간")
+
+    def _confirm_align(self, view, img, title):
+        """12/11: 카메라가 위치 기준 사진보다 한도(ALIGN_MAX_PX) 넘게 밀려 측정이 막혀 있으면,
+        지금 카메라 위치를 새 기준으로 저장할지 묻는다. 계속 진행해도 되면 True."""
+        _f, info = align_frame(view, img)
+        if not info or not info.get("too_far"):
+            return True
+        if not messagebox.askyesno(
+                title,
+                f"{VIEW_KO[view]}\n카메라 화면이 위치 기준 사진보다 가로 {info['dx']:+.0f} / 세로 {info['dy']:+.0f}px 밀려 있어"
+                f" 측정이 막혀 있습니다 (보정 한도 {ALIGN_MAX_PX:g}px).\n\n"
+                "지금 카메라 위치를 새 위치 기준으로 저장하고 계속할까요?\n\n"
+                "※ 카메라가 실수로 건드려진 거라면 '아니오'를 누르고 카메라를 원래 자리에 고정하세요.\n"
+                "※ '예'를 누르면 ROI·부품 기준이 지금 화면에 맞는지 꼭 다시 확인하세요."):
+            return False
+        save_align_ref(view, img)
+        self.log(f"[{VIEW_UI[view]}] 카메라 위치 기준 사진을 지금 화면으로 갱신 "
+                 f"(기존 대비 가로 {info['dx']:+.0f} / 세로 {info['dy']:+.0f}px)")
+        return True
+
     def save_tilt_ref(self, view):
         """정상품 사진의 지그 기준 상대 기울기를 이 면의 기준으로 저장 (지그 기준 기울기 검사용, 12/7 추가)."""
         img = self.imgs[view]
         ref = self.get_reference(view)
         if img is None or ref is None:
             messagebox.showwarning("정상 기울기 저장", "정상품을 올리고 화면을 가져온 뒤(ROI 지정 후) 저장하세요.")
+            return
+        if not self._confirm_align(view, img, "정상 기울기 저장"):
             return
         p = self.params()
         res, _ov = measure(SimpleNamespace(**{**vars(ref), "tilt_ref": None}), img, p["tol_mm"], p["min_cols"])
@@ -1553,6 +1583,8 @@ class App:
         ref = self.get_reference(view)
         if img is None or ref is None:
             messagebox.showwarning("부품 기준 저장", "정상품을 올리고 화면을 가져온 뒤(ROI 지정 후) 저장하세요.")
+            return
+        if not self._confirm_align(view, img, "부품 기준 저장"):
             return
         p = self.params()
         res, _ov = measure(SimpleNamespace(**{**vars(ref), "part_refs": {}}), img, p["tol_mm"], p["min_cols"])
