@@ -44,9 +44,14 @@ W_AGREE = 4.0         # 앞·뒷면 폭(W) 이음선: 이웃 줄 중앙값에서
 #   정상품도 높이 차 6px(2.5mm) 이상 -> NG 가 났다. (align_ref/left.png 를 가로로 8px 밀어 재현: 높이 초과 4/8줄 -> NG)
 #   측면은 차문 앞·뒤 이음선(골짜기 깊이 20~80 으로 뚜렷)의 가운데 x 로 차 위치를 구해, 기준 대비 밀린 만큼
 #   측정선과 탐색창을 같이 옮긴다. (카메라 위치 보정 align_frame 은 배경 기준이라 차가 밀린 것은 못 잡는다)
-CAR_DX_MAX = 30.0     # 이보다 많이 밀리면(약 12mm) 차문 이음선을 잘못 잡았을 수 있으므로 옮기지 않는다
+CAR_DX_MAX = 70.0     # 12/11 30 -> 70 (카메라가 옮겨져 차가 가로 30px 밀린 사진). 이보다 많이 밀리면(약 12mm) 차문 이음선을 잘못 잡았을 수 있으므로 옮기지 않는다
 CAR_DX_MIN = 0.5      # 이보다 작은 이동은 무시
 REF_WIN_WIDE = 20     # 12/10 밤: 차 위치를 모를 때(차문 불량 샘플) 보닛 이음선 탐색 폭 (기준 ±20px, 약 8mm)
+# 12/11: 카메라가 옮겨져(세로 +156px) 차문 측정창(이미지 고정 좌표)이 차문 위쪽 창문/지붕을 봐서 차문 이음선을 13개 중 1~3개만 찾음.
+#   차문 측정창의 세로 좌표를 '지그 아랫선' 기준으로 따라가게 한다 (보닛 측면은 원래 지그 기준).
+#   jb0 = 차문 설정을 만든 사진(align_ref)에서의 지그 아랫선 y (x = x_c0 위치). 12/10 정렬된 사진 20여 장 실측 463~464.
+#   가로는 차문 앞·뒤 이음선으로 차 위치를 구할 때 탐색창을 양쪽으로 CAR_FIND_PAD 만큼 넓혀 찾는다.
+CAR_FIND_PAD = 50
 SEAM_AGREE = 3.0      # 12/10 저녁: 측면 보닛 이음선이 이웃 줄(기준 대비 차이의 중앙값)에서 이만큼(px) 넘게 벗어나면 다시 찾음
 
 # 기본 설정 (2026-12-07 학원 카메라, 1280x720).
@@ -79,12 +84,12 @@ PARTS = {
         "left": {"type": "box", "cols": [665, 690, 715, 740, 765, 790, 815, 835],
                  "top_y": [100, 238], "bot_y": [330, 362],
                  "rows": [235, 255, 275, 295, 315], "front_x": [612, 672], "rear_x": [822, 884],
-                 "x_c0": 750.5},   # 12/10: 기준 차 위치 = 차문 앞·뒤 이음선 가운데 x (align_ref/left.png 실측)
+                 "x_c0": 750.5, "jb0": 463.0},   # 12/10: 기준 차 위치 = 차문 앞·뒤 이음선 가운데 x (align_ref/left.png 실측)
         # 우측(2차): 문 앞 이음선 x≈616~622, 뒤 이음선 x≈828~844, 위 y≈139~219, 아래 y≈354~358
         "right": {"type": "box", "cols": [650, 675, 700, 725, 750, 770, 790, 805],
                   "top_y": [110, 238], "bot_y": [335, 370],
                   "rows": [235, 255, 275, 295, 315], "front_x": [592, 652], "rear_x": [802, 870],
-                  "x_c0": 725.2},  # 12/10: align_ref/right.png 실측
+                  "x_c0": 725.2, "jb0": 464.0},  # 12/10: align_ref/right.png 실측
     }},
 }
 
@@ -97,18 +102,40 @@ def _door_cfg(view, cfg=None):
     vc = pv.get(view) or base
     if vc is None:
         return None
-    if "x_c0" not in vc and base is not None and "x_c0" in base:
-        vc = {**vc, "x_c0": base["x_c0"]}
+    for k in ("x_c0", "jb0"):
+        if k not in vc and base is not None and k in base:
+            vc = {**vc, k: base[k]}
     return vc
+
+
+def _door_dy(gap_res, dcfg):
+    """12/11: 차문 설정을 만든 사진 대비 지그 아랫선이 세로로 밀린 양(px). 모르면 0."""
+    if not dcfg or gap_res is None or "jb0" not in dcfg or "x_c0" not in dcfg:
+        return 0.0
+    jb = _jig_bottom(gap_res, dcfg["x_c0"])
+    if jb is None:
+        return 0.0
+    dy = float(jb) - float(dcfg["jb0"])
+    return dy if abs(dy) >= 1.0 else 0.0
+
+
+def _shift_box_y(vc, dy):
+    """차문 설정의 세로 좌표(위/아래 이음선 탐색창, 가로 측정선 rows)를 dy 만큼 옮긴 사본."""
+    if not dy:
+        return vc
+    return {**vc, "top_y": [y + dy for y in vc["top_y"]], "bot_y": [y + dy for y in vc["bot_y"]],
+            "rows": [int(round(y + dy)) for y in vc["rows"]]}
 
 
 def _door_center(L, dcfg):
     """차문 앞·뒤 이음선 가운데 x (줄별 가운데의 중앙값). 절반 넘게 못 찾으면 None.
-    넓은 탐색창(60px)에서 가장 깊은 골짜기를 찾으므로 차가 ±25px 밀려도 찾는다."""
-    f0, f1 = dcfg["front_x"]
-    r0, r1 = dcfg["rear_x"]
+    탐색창(60px)을 양쪽으로 CAR_FIND_PAD 만큼 넓혀 가장 깊은 골짜기를 찾으므로 차가 ±70px 밀려도 찾는다."""
+    f0, f1 = dcfg["front_x"][0] - CAR_FIND_PAD, dcfg["front_x"][1] + CAR_FIND_PAD
+    r0, r1 = dcfg["rear_x"][0] - CAR_FIND_PAD, dcfg["rear_x"][1] + CAR_FIND_PAD
     cs = []
     for y in dcfg["rows"]:
+        if not 0 <= int(y) < L.shape[0]:
+            continue
         row = L[int(y)]
         xa, xb = _seam_in(row, f0, f1), _seam_in(row, r0, r1)
         if xa is not None and xb is not None:
@@ -118,11 +145,13 @@ def _door_center(L, dcfg):
     return float(np.median(cs))
 
 
-def car_center(L, view, cfg=None, img_cache=None):
+def car_center(L, view, cfg=None, img_cache=None, gap_res=None):
     """측면(left/right) 사진에서 차 위치 x. 차문이 없는 면이거나 못 찾으면 None. img_cache 에 한 번만 계산."""
     if img_cache is not None and "car_c" in img_cache:
         return img_cache["car_c"]
     dcfg = _door_cfg(view, cfg)
+    if dcfg is not None:
+        dcfg = _shift_box_y(dcfg, _door_dy(gap_res, dcfg))
     c = _door_center(L, dcfg) if dcfg is not None and dcfg.get("type") == "box" else None
     if img_cache is not None:
         img_cache["car_c"] = c
@@ -637,11 +666,14 @@ def measure_part(bgr, gap_res, part, view, ppm, cfg=None, ref=None, img_cache=No
     # 12/10: 측면은 차가 기준보다 가로로 밀린 양(dx)만큼 측정선·탐색창을 옮긴다 (차문 대각 이음선 오판 방지)
     car_c, dx, dx_note = None, 0.0, None
     if vc["type"] in ("box", "side"):
-        car_c = car_center(L, view, cfg, img_cache)
+        car_c = car_center(L, view, cfg, img_cache, gap_res)
         dcfg = _door_cfg(view, cfg) or {}
         dx, dx_note = _car_dx(car_c, ref, dcfg.get("x_c0"))
     if vc["type"] == "box":
-        vcs = _shift_box_cfg(vc, dx)
+        door_dy = _door_dy(gap_res, _door_cfg(view, cfg))
+        vcs = _shift_box_y(_shift_box_cfg(vc, dx), door_dy)
+        if door_dy:
+            dx_note = ((dx_note + ", ") if dx_note else "") + f"지그 기준 세로 {door_dy:+.0f}px 따라감"
         meas, err = _measure_box(L, vcs)
         if not err:
             meas["shape"] = _box_shape(L, vcs)               # 12/8: 테두리 직선 검사 (모서리 잘린 문)

@@ -67,6 +67,10 @@ JIG_TILT_NG_MM = 5.0        # 12/10 저녁 2.5 -> 5.0 (차가 살짝 돌아간 �
                             # 지그 기준 기울기 허용치(mm). 12/7 저녁: 이격 허용치(1.5)와 따로, 덜 민감하게
 JIG_TILT_MIN_W = {"side": 450, "front": 100}   # 차 이음선이 이 px 보다 짧게 보이면(바퀴가 가림) 지그 기준 기울기는 판정 제외.
                             # 실측: 측면 바퀴 없음 587~665px / 바퀴 있음 305~399px, 앞뒤면 139~148px(바퀴 영향 없음)
+                            # 12/11: 더 이상 판정 제외에 쓰지 않음 (아래 JIG_TILT_FULL_W 로 연장 계산)
+JIG_TILT_FULL_W = {"side": 620, "front": 145}   # 12/11 사용자 요청: 이음선은 노란 지그와 평행한 직선이므로, 바퀴에 가려
+                            # 일부만 보여도 보이는 구간으로 맞춘 직선을 차 전체 길이(바퀴 없는 차 실측 587~665px 의 중간값)로
+                            # 연장해 양 끝 높이 차를 계산한다. 보이는 구간이 더 길면 그 길이를 쓴다.
 LIFT_NG_MM = 2.0            # 상판 들뜸·기울기 허용치(mm). 12/7 저녁: 바퀴 달린 정상품이 1.46mm 까지 나와 1.5 -> 2.0 (자석 1개 2.5mm 는 잡힘)
 SEAM_PX = 2.0               # 정상(밀착) 이음선의 그림자+번짐 두께(px). 하판이 붙어 보이든 따로 보이든 정상 높이에 더한다.
                             # 2026-12-07 학원 카메라 정상 사진 실측: 앞면 약 2.6px, 측면 약 1.8px
@@ -460,18 +464,16 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
     if jt["measured"]:
         res.update(jig_rel_slope=round(jt["rel"], 5), jig_width_px=int(jt["width_px"]), jig_bot_line=list(jt["bot_line"]))
         jt_lim = max(float(gap_ng_mm), JIG_TILT_NG_MM)
-        min_w = JIG_TILT_MIN_W.get(view, 0)
-        if tilt_ref is not None and jt["width_px"] < min_w:
-            # 바퀴가 이음선을 가려 짧은 구간으로 기울기를 재면 오차가 커진다 -> 값만 보여 주고 판정하지 않음
-            jt_mm = abs(jt["rel"] - float(tilt_ref)) * jt["width_px"] / ppm
-            res["jig_tilt_text"] = (f"지그 기준 기울기 {jt_mm:.2f}mm - 판정 제외 (보이는 이음선 {int(jt['width_px'])}px < "
-                                    f"{min_w}px, 바퀴 등에 가려 기울기를 믿을 수 없음)")
-        elif tilt_ref is not None:
-            jt_mm = abs(jt["rel"] - float(tilt_ref)) * jt["width_px"] / ppm
+        # 12/11: 바퀴에 가려 짧게 보여도 판정 제외하지 않고, 직선을 차 전체 길이로 연장해 양 끝 높이 차를 계산
+        full_w = max(float(jt["width_px"]), float(JIG_TILT_FULL_W.get(view, 0)))
+        ext_txt = (f", 보이는 이음선 {int(jt['width_px'])}px -> {int(full_w)}px 로 연장 계산"
+                   if full_w > jt["width_px"] else "")
+        if tilt_ref is not None:
+            jt_mm = abs(jt["rel"] - float(tilt_ref)) * full_w / ppm
             res.update(jig_tilt_mm=round(float(jt_mm), 2), jig_tilt_ref=float(tilt_ref))
             jt_ng = jt_mm >= jt_lim
             res["jig_tilt_text"] = (f"지그 기준 기울기 {jt_mm:.2f}mm (정상 대비 양 끝 높이 차, 기준 {jt_lim:g}mm, "
-                                    f"상대 기울기 {jt['rel']:+.4f} / 정상 {float(tilt_ref):+.4f})")
+                                    f"상대 기울기 {jt['rel']:+.4f} / 정상 {float(tilt_ref):+.4f}{ext_txt})")
         else:
             res["jig_tilt_text"] = (f"지그 기준 기울기: 정상 기울기 미저장 (현재 상대 기울기 {jt['rel']:+.4f}) "
                                     f"- 정상품을 올리고 [정상 기울기 저장]")
