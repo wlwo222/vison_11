@@ -1557,7 +1557,8 @@ class App:
         if not self._confirm_align(view, img, "정상 기울기 저장"):
             return
         p = self.params()
-        res, _ov = measure(SimpleNamespace(**{**vars(ref), "tilt_ref": None}), img, p["tol_mm"], p["min_cols"])
+        # 12/11: 기울기 저장은 이격·지그 기울기만 본다. 부품(차문 등) NG 때문에 '이격 NG' 로 막히지 않게 부품 검사는 끈다
+        res, _ov = measure(SimpleNamespace(**{**vars(ref), "tilt_ref": None, "part_cfg": None}), img, p["tol_mm"], p["min_cols"])
         if res.get("verdict") not in ("OK", "NG") or "jig_rel_slope" not in res:
             messagebox.showerror("정상 기울기 저장 실패",
                                  res.get("jig_tilt_text") or res.get("reason", "측정 불가") or "지그 아랫선을 찾지 못함")
