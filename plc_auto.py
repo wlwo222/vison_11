@@ -387,6 +387,13 @@ class PlcAuto:
         if self.stop_evt.is_set():                    # 사용자가 중지함: 결과를 내보내지 않는다
             self.status["busy"] = ""
             return
+        force = getattr(self.app, "force_mode", None)  # 12/11 시운전용: 'ok'/'ng' 면 실제 판정(오류 포함)과 상관없이 그 결과를 보냄
+        if force in ("ok", "ng"):
+            self._log(f"[시운전 강제 {'양품' if force == 'ok' else '불량'}] 실제 판정 {kind} ({text}) -> {force} 로 보냄")
+            text = f"[강제 {force.upper()}, 실제 {kind}] {text}"
+            kind = force
+        else:
+            force = None
         if kind in ERR_KEYS:
             self._report_error(kind)
             label = f"오류: {ERR_TEXT[kind]}"
@@ -396,7 +403,9 @@ class PlcAuto:
             label = kind.upper()
         else:
             final = "ok" if (self.step1 == "ok" and kind == "ok") else "ng"   # 4면 모두 OK 일 때만 양품
-            if self.step1 is None:
+            if force:
+                final = force                         # 시운전 강제 모드: 1차 결과와 상관없이 강제 값
+            elif self.step1 is None:
                 self._log("경고: 이번 사이클의 1차 검사 결과가 없어 불량으로 처리")
             self._hold(["ok" if final == "ok" else "ng", s["done"]])           # 양품/불량 -> M1103 순서 (D50 은 PLC 가 변경)
             label = f"최종 {'양품(OK)' if final == 'ok' else '불량(NG)'}  (1차 {self.step1} / 2차 {kind})"

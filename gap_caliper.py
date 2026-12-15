@@ -47,6 +47,8 @@ MIN_COLS = 3                # 기준 이상인 측정선이 이 개수 이상이
 MIN_VALID = 8               # 유효 측정선이 이보다 적으면 '측정 불가'
 NOCAR_FILL = 0.25           # 지그 위 띠에서 색 있는 재질 비율이 이보다 작으면 '차 없음'
 JIG_H_PX = {"side": 74, "front": 57}   # 노란 지그 높이(px, 2026-12-04 카메라 위치). 카메라를 옮기면 다시 측정
+JIG_H_PPM = {"side": 2.4, "front": 2.8}  # 12/11: 위 JIG_H_PX 를 잰 때의 px/mm. 실제 지그 높이(px)는 px/mm 에 비례해서 쓴다
+                            # (측면 카메라를 수평으로 옮겨 지그가 74 -> 106px 로 크게 보임 -> 면별 px/mm 를 새로 맞추면 지그 높이도 따라감)
 JIG_MERGE = 1.2             # 노란 구간이 지그 높이의 1.2배보다 길면 '노란 하판/차체와 붙어 보임'으로 판단
 
 # 색 기준 (HSV, OpenCV 범위 H 0~179)
@@ -67,9 +69,44 @@ JIG_TILT_NG_MM = 5.0        # 12/10 저녁 2.5 -> 5.0 (차가 살짝 돌아간 �
                             # 지그 기준 기울기 허용치(mm). 12/7 저녁: 이격 허용치(1.5)와 따로, 덜 민감하게
 JIG_TILT_MIN_W = {"side": 450, "front": 100}   # 차 이음선이 이 px 보다 짧게 보이면(바퀴가 가림) 지그 기준 기울기는 판정 제외.
                             # 실측: 측면 바퀴 없음 587~665px / 바퀴 있음 305~399px, 앞뒤면 139~148px(바퀴 영향 없음)
+                            # 12/11: 더 이상 판정 제외에 쓰지 않음 (아래 JIG_TILT_FULL_W 로 연장 계산)
+JIG_TILT_FULL_W = {"side": 620, "front": 145}   # 12/11 사용자 요청: 이음선은 노란 지그와 평행한 직선이므로, 바퀴에 가려
+                            # 일부만 보여도 보이는 구간으로 맞춘 직선을 차 전체 길이(바퀴 없는 차 실측 587~665px 의 중간값)로
+                            # 연장해 양 끝 높이 차를 계산한다. 보이는 구간이 더 길면 그 길이를 쓴다.
 LIFT_NG_MM = 2.0            # 상판 들뜸·기울기 허용치(mm). 12/7 저녁: 바퀴 달린 정상품이 1.46mm 까지 나와 1.5 -> 2.0 (자석 1개 2.5mm 는 잡힘)
 SEAM_PX = 2.0               # 정상(밀착) 이음선의 그림자+번짐 두께(px). 하판이 붙어 보이든 따로 보이든 정상 높이에 더한다.
                             # 2026-12-07 학원 카메라 정상 사진 실측: 앞면 약 2.6px, 측면 약 1.8px
+
+# 12/11: 노란 차 (차체 색 = 지그 색). 차·하판·지그가 한 덩어리 노란 구간으로 보여
+#   (1) 차 없음 판정 띠가 차 지붕 위 배경에 놓여 '차 없음', (2) 지그 윗선 근처 후보가 3px 안에 맞는 열이 적어
+#   대부분 '가림' -> 유효 측정선 7~8개로 '측정 불가'. 사용자 실측: 지그 높이 25mm, 차 높이 약 75mm.
+#   노란 구간이 지그 높이보다 YELLOW_CAR_EXTRA_MM 이상 긴 열이 YELLOW_CAR_FRAC 이상이면 '노란 차'로 보고:
+#   - 지그 윗선 = 지그 아랫선(노랑 -> 회색 기계부, 차 색과 무관하게 선명)을 직선으로 맞춘 선 - 지그 높이 (열마다 기울기 따라감)
+#   - 측정선 = 노란 구간이 지그 윗선을 가로질러 지그 아랫선(허용 오차 YELLOW_TOL_MM)까지 이어지는 열 (타이어 열은 끊겨서 제외)
+#   - 차 있음 = 지그 윗선 위 차 높이(75mm) 범위의 색 있는 재질 비율
+#   - 틈 = 어두운 곳만 (색 경계는 차와 지그가 같은 색이라 쓰지 않음 -> 색 경계로 재는 상판 들뜸 보조 검사는 노란 차에서 생략)
+#   좌/우 측면은 비스듬히 찍혀 mm -> px 환산에 오차가 있으므로 판단 기준에 여유를 둔다.
+CAR_H_MM = 75.0
+YELLOW_CAR_EXTRA_MM = 30.0   # 차 높이 75mm 의 40%. 노란 하판(5mm)·지그 높이 오차(±30%)를 넉넉히 넘는 값
+YELLOW_CAR_FRAC = 0.3        # 바퀴·창문으로 끊긴 열이 있어도 30% 이상이면 노란 차
+YELLOW_TOL_MM = 4.0          # 지그 아랫선/윗선 위치 허용 오차 (측면 기울어짐·볼트 등)
+
+# 12/14: 노란 차 + 노란 하판/지그에서 틈 사이로 보이는 것이 배경이 아니라 '그늘진 노란 면'(주황, 밝기 63~85%)이라
+#   어둠/무색 기준(60%)으로는 틈이 0 으로 나와 자석 2개(약 4mm) 들뜸을 놓쳤다 (12/14 11:04~11:06 사진).
+#   하판이 지그와 같은 색(plate_merged)일 때만, 기준선 바로 위에서 시작하는 '그늘 띠'(그 자리 재질 밝기의 SHADE_RATIO 미만)가
+#   SHADE_MIN_MM 이상 두껍고 위아래가 밝은 재질이면 그 두께를 틈으로 잰다. 정상 이음선 그림자는 2~3px(약 1mm)라 걸리지 않는다.
+SHADE_RATIO = 0.85
+SHADE_MIN_MM = 2.0     # 정상 노란 차 이음선 그늘이 최대 5px(1.8mm, 12/14 11:03 사진) -> 2.0mm(약 6px) 이상만 틈
+SHADE_BRIDGE = 2        # 그늘 띠 안의 밝은 줄(자석 윗면 반사 등)이 이 px 이하면 한 띠로 본다
+
+# 12/14: 흰색 지그 (노란 차와 지그가 같은 색이라 겹치는 문제 때문에 지그를 흰색으로 교체). 차체 색에 흰색은 없음.
+#   흰 지그 = 채도 낮고(WHITE_SMAX 이하) 밝은(아래 자동 문턱 이상) 픽셀. 지그 아래 은색 실린더(채도 7~14, 밝기 164~205)와는
+#   밝기로 나눈다: 아래쪽 절반의 무채색 밝은 픽셀 밝기 상위 10% 값에서 WHITE_VDROP 뺀 값 (최저 WHITE_VMIN).
+#   흰 지그에서는 노란 차/노란 하판이 지그와 붙어 보이지 않으므로 '노란 차'/'하판 붙어 보임' 분기를 쓰지 않는다.
+JIG_COLOR = "yellow"        # "yellow" | "white" (GUI 설정 '지그 색' 으로 바꿈)
+WHITE_SMAX = 60
+WHITE_VMIN = 110            # 12/14 저녁: 170/40 -> 110/45. 저녁 조명에서 흰 지그 앞면이 밝기 158~180 으로 어두워져
+WHITE_VDROP = 45            #   문턱 170 에 반쯤 잘리고 유효 측정선 0개(검사 불가)가 났다 (18:49 좌측). 실린더와는 사이의 어두운 링으로 나뉨
 
 VIEWS = ("up", "down", "left", "right")   # 검사 면: 1차 상/좌, 2차 하/우
 
@@ -191,9 +228,43 @@ def _lift_check(lines, valid, ppm, plate_mm, gap_ng_mm, seam_x=None):
     return out
 
 
+def _shade_band(prof, mat, vloc, lim, min_px):
+    """12/14: 기준선(인덱스 0) 바로 위에서 시작하는 그늘 띠 (lo, hi). 없으면 None.
+    lim: 띠가 시작될 수 있는 최대 높이(px). 위아래(4px)가 밝은 재질이어야 한다 (타이어/배경 가장자리 제외)."""
+    sh = prof < SHADE_RATIO * vloc
+    n = len(prof)
+    k = 0
+    while k < min(lim, n) and not sh[k]:
+        k += 1
+    if k >= min(lim, n):
+        return None
+    lo, hi = k, k
+    while True:
+        j = hi + 1
+        while j < n and sh[j]:
+            j += 1
+        hi = j - 1
+        # 짧은 밝은 줄을 건너 다시 그늘이면 이어 붙인다
+        nxt = j
+        while nxt < n and nxt - j < SHADE_BRIDGE and not sh[nxt]:
+            nxt += 1
+        if nxt < n and nxt - j <= SHADE_BRIDGE and sh[nxt] and nxt != j:
+            hi = nxt
+            continue
+        break
+    if hi - lo + 1 < min_px:
+        return None
+    above = mat[hi + 1:hi + 5] & (prof[hi + 1:hi + 5] >= SHADE_RATIO * vloc)
+    below = (prof[max(0, lo - 4):lo] >= SHADE_RATIO * vloc)
+    if above.size < 3 or above.mean() < 0.75 or (lo >= 2 and below.mean() < 0.5):
+        return None
+    return lo, hi
+
+
 def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, ppm_hint=None,
-                n_lines=N_LINES, min_cols=MIN_COLS, jig_h_px=None, lift_check=None, tilt_ref=None):
+                n_lines=N_LINES, min_cols=MIN_COLS, jig_h_px=None, lift_check=None, tilt_ref=None, jig_color=None):
     """이격 측정. 반환 (결과 dict, overlay BGR)."""
+    white_jig = (jig_color or JIG_COLOR) == "white"
     lift_check = LIFT_CHECK if lift_check is None else bool(lift_check)
     x0, y0, w, h = [int(v) for v in roi]
     crop = bgr[y0:y0 + h, x0:x0 + w]
@@ -207,6 +278,12 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
     if cand.sum() >= 0.02 * cand.size:
         jig_smin = int(np.clip(0.6 * float(np.median(ss[lower][cand])), JIG_SMIN_LO, 100))
     jig = _hue_mask(hsv, JIG_H, smin=jig_smin, vmin=100)
+    if white_jig:                                        # 12/14 흰 지그: 무채색 + 밝음 (은색 실린더보다 밝은 쪽)
+        wc = (ss[lower] <= WHITE_SMAX) & (vv[lower] >= 150)
+        wthr = WHITE_VMIN
+        if wc.sum() >= 0.02 * wc.size:
+            wthr = int(max(WHITE_VMIN, float(np.percentile(vv[lower][wc], 90)) - WHITE_VDROP))
+        jig = (ss <= WHITE_SMAX) & (vv >= wthr)
     # 차체/하판 재질 = 색이 있는(채도 있는) 픽셀. 차 색(파랑/초록/노랑...)과 무관하게 동작
     body = (hsv[..., 1] >= SAT_MIN) & (hsv[..., 2] >= VAL_MIN)
     V = hsv[..., 2].astype(float)
@@ -218,7 +295,7 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
     #    열마다 '가장 아래에 있는 충분히 긴 노란 구간'을 찾는다. 차의 노란 문/보닛은 틈보다 위에 있으므로 제외됨.
     #    그 구간이 지그 높이보다 확실히 길면(하판/차체까지 노란색이라 지그와 붙어 보임)
     #    지그 아랫선(노랑 -> 회색 기계부, 차 색과 무관하게 항상 선명)에서 지그 높이만큼 올라간 곳을 지그 윗선으로 쓴다.
-    jig_h = float(jig_h_px or JIG_H_PX.get(view, 74))
+    jig_h = float(jig_h_px or JIG_H_PX.get(view, 74) * float(ppm_hint or JIG_H_PPM.get(view, 2.4)) / JIG_H_PPM.get(view, 2.4))
     #    지그 위로 노란 하판이 붙거나, 아래로 노란 받침이 붙어 보일 수 있으므로 열마다 후보를 두 개 둔다:
     #      (가) 노란 구간 윗끝  (나) 노란 구간 아랫끝 - 지그 높이
     #    모든 열의 후보 중 '가장 많은 점이 한 직선에 놓이는' 쪽을 지그 윗선으로 고른다.
@@ -245,22 +322,50 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
     raw_tops = np.array(raw_tops)
     res = {"view": view, "roi": [x0, y0, w, h], "plate_mm": plate_mm, "limit_mm": gap_ng_mm}
     if len(set(cand_x)) < MIN_VALID:
-        res.update(verdict="ERR", reason="지그(노란 받침)를 찾지 못함 - ROI 가 지그 아랫선까지 들어가게 지정하세요")
+        res.update(verdict="ERR", reason=("지그(흰 받침)" if white_jig else "지그(노란 받침)") + "를 찾지 못함 - ROI 가 지그 아랫선까지 들어가게 지정하세요")
         return res, _overlay(bgr, roi, [], None, res)
     cand_x, cand_y = np.array(cand_x), np.array(cand_y)
     a, b = _fit_line(cand_x, cand_y)
+    # 12/11: 노란 차 판별 (위 YELLOW_* 설명)
+    ytol = max(3.0, YELLOW_TOL_MM * ppm_hint)
+    run_all = np.array([raw_ends[i] - raw_tops[i] for i in range(len(cols)) if raw_tops[i] >= 0], float)
+    yellow_car = (not white_jig) and bool(run_all.size) and float(np.mean(run_all > jig_h + YELLOW_CAR_EXTRA_MM * ppm_hint)) >= YELLOW_CAR_FRAC
+    if yellow_car:
+        bx = [c for i, c in enumerate(cols) if raw_tops[i] >= 0 and 0 <= raw_ends[i] < h - 1]
+        by = [raw_ends[i] for i, c in enumerate(cols) if raw_tops[i] >= 0 and 0 <= raw_ends[i] < h - 1]
+        # 12/14: 백(뒷면)은 지그 아래 가운데를 검은 센서 블록이 가려 가운데 열의 노란 구간이 22px 위에서 끝난다.
+        #   가운데 열이 양옆보다 많아 직선이 센서 블록 윗면과 바퀴 쪽 점을 이어 0.27 로 기울어졌고,
+        #   정상 노란 차가 '지그 기준 기울기 9~12mm' NG 가 났다 (11:37~11:38 사진). 지그 아랫선은 노란 구간이 끝나는
+        #   '가장 아래' 선이므로, 아래쪽 25% 높이에서 ytol 안에 드는 점만 써서 맞춘다 (가려지지 않은 차는 모든 점이 남음).
+        if len(by) >= MIN_VALID:
+            ylow = float(np.percentile(by, 75))
+            keep = [k for k, yv in enumerate(by) if yv >= ylow - ytol]
+            if len(keep) >= MIN_VALID:
+                bx, by = [bx[k] for k in keep], [by[k] for k in keep]
+        if len(bx) >= MIN_VALID:
+            ab, bb = _fit_line(bx, by, tol=ytol)
+            a, b = float(ab), float(bb) - jig_h               # 지그 윗선 = 지그 아랫선 - 지그 높이 (기울기 그대로)
+        else:
+            yellow_car = False
+    res["yellow_car"] = yellow_car
+    res["jig_color"] = "white" if white_jig else "yellow"
     res["base_line"], res["jig_h"] = [float(a), float(b)], float(jig_h)   # 12/10: 부품 검사용 (지그 아랫선을 못 찾을 때 대신 씀)
     occl = np.ones(len(cols), bool)
     for i, c in enumerate(cols):                             # 직선에 맞는 후보가 없는 열 = 바퀴 등에 가려짐
         ys = cand_y[cand_x == c]
         if ys.size and np.abs(ys - (a * c + b)).min() <= 3.0:
             occl[i] = False
+        elif yellow_car and raw_tops[i] >= 0:
+            # 노란 차: 노란 구간이 지그 윗선 위에서 시작해 지그 아랫선(허용 오차 안)까지 끊기지 않고 이어지면 측정 가능한 열
+            ybl = a * c + b
+            if raw_tops[i] < ybl - 3.0 and raw_ends[i] >= ybl + jig_h - ytol:
+                occl[i] = False
     # 기준선 종류: 기준선이 노란 구간 윗끝인 열들의 노란 구간 길이가 '지그 높이 + 하판 두께의 절반'보다 길면
     #   하판이 지그와 같은 노란색이라 붙어 보이는 경우 -> 기준선 = 하판 윗선 (정상이면 상판이 기준선 바로 위).
     #   아니면 기준선 = 지그 윗선 (하판이 따로 보임, 정상이면 상판이 하판 두께만큼 위).
     run_len = [raw_ends[i] - raw_tops[i] for i, c in enumerate(cols)
                if raw_tops[i] >= 0 and abs(raw_tops[i] - (a * c + b)) <= 3.0]
-    plate_merged = bool(run_len) and float(np.median(run_len)) > jig_h + 0.5 * plate_mm * ppm_hint
+    plate_merged = yellow_car or (not white_jig and bool(run_len) and float(np.median(run_len)) > jig_h + 0.5 * plate_mm * ppm_hint)
     if plate_merged:
         # 상판이 들려 틈 사이로 노란 하판 윗면이 보이면 그 열의 노란 윗끝이 기준선보다 올라가 '가림'으로 빠진다.
         # 노란 구간이 기준선을 가로질러 이어지면(바퀴처럼 끊기지 않음) 가림이 아니므로 다시 측정한다.
@@ -277,6 +382,11 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
     bot_x = [c for i, c in enumerate(cols) if raw_ends[i] >= 0 and raw_ends[i] < h - 1]
     bot_y = [raw_ends[i] for i, c in enumerate(cols) if raw_ends[i] >= 0 and raw_ends[i] < h - 1]
     seam_w = float(max(seam_x) - min(seam_x)) if len(seam_x) >= 2 else 0.0
+    if yellow_car and len(bot_y) >= MIN_VALID:            # 12/14: 위와 같은 이유 (센서 블록에 가린 가운데 열 제외)
+        ylow = float(np.percentile(bot_y, 75))
+        keep = [k for k, yv in enumerate(bot_y) if yv >= ylow - ytol]
+        if len(keep) >= MIN_VALID:
+            bot_x, bot_y = [bot_x[k] for k in keep], [bot_y[k] for k in keep]
     if len(bot_x) >= MIN_VALID and seam_w > 0:
         ab_, bb_ = _fit_line(bot_x, bot_y)
         kb = np.abs(np.asarray(bot_y, float) - (ab_ * np.asarray(bot_x, float) + bb_)) <= 3.0
@@ -292,6 +402,10 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
     band_h = int(round((3.2 * plate_mm + 20.0) * ppm_hint))
     ytop = int(np.median(rt)) if rt.size else 0
     band = body[max(0, ytop - band_h):max(0, ytop - 2), :]
+    if yellow_car:
+        # 12/11 노란 차: 노란 구간 윗끝은 차 지붕이라 그 위는 배경뿐 -> 지그 윗선 위 차 높이(75mm, 측면 기울어짐 여유 10%) 범위를 본다
+        ybase = int(round(float(np.median(a * cols + b))))
+        band = body[max(0, ybase - int(round(0.9 * CAR_H_MM * ppm_hint))):max(0, ybase - int(round(ytol))), :]
     fill = float(band.mean()) if band.size else 0.0
     if touch < 0.2 and fill < NOCAR_FILL:
         res.update(verdict="NOCAR", reason="차량 없음 (지그 위에 차체/하판이 보이지 않음)",
@@ -329,7 +443,10 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
         gapm = ~mat                                       # 틈 = 어둡거나 색이 없는 것 (배경, 안쪽 축, 받침 핀)
         hue = H[sl, c][::-1]
         # 상판 아랫선 높이 (색 경계). 뚫린 틈이 확인되면 아래에서 틈 윗끝으로 바꾼다
-        if plate_merged:                                 # 기준선 = 하판 윗선. 정상이면 상판이 바로 위 (이음선 그림자 SEAM_PX 만큼)
+        if yellow_car:                                   # 12/11 노란 차: 색 경계가 없으므로 상판 아랫선(색)은 재지 않는다 (틈은 어둠으로만)
+            rec["ht_ref"] = SEAM_PX
+            rec["ht"] = None
+        elif plate_merged:                               # 기준선 = 하판 윗선. 정상이면 상판이 바로 위 (이음선 그림자 SEAM_PX 만큼)
             rec["ht_ref"] = SEAM_PX
             rec["ht"] = _top_edge(colored, mat, hue, 0, jig_hue, s_hi)
         else:                                            # 하판이 따로 보임. 정상이면 상판이 하판 두께만큼 위
@@ -337,8 +454,16 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
             rec["ht_ref"] = float(plate_px) + SEAM_PX    # 하판 두께 + 이음선 그림자 (12/7 빨간 차 실측: 하판 윗선까지 15~16px)
             rec["ht"] = (_top_edge(colored, mat, hue, s_lo, float(np.median(hue[1:5][pk0])), s_hi)
                          if pk0.sum() >= 2 else None)
+        shade = (_shade_band(prof, mat, vloc, s_hi, max(4, int(round(SHADE_MIN_MM * ppm_hint))))
+                 if plate_merged else None)              # 12/14: 노란 하판에서 그늘진 틈
         hits = np.flatnonzero(gapm[s_lo:s_hi])
         if hits.size == 0:                               # 틈 없음 = 정상 (하판-상판 밀착)
+            if shade is not None:
+                lo_, hi_ = shade
+                rec.update(valid=True, gap_px=hi_ - lo_ + 1, ybot=yb + y0 - lo_, ytop=yb + y0 - hi_, ht=None,
+                           ht_ref=0.0, note="그늘진 틈(노란 하판)")   # 그늘 경계는 흐려서 상판 기울기 계산에는 안 씀
+                lines.append(rec)
+                continue
             rec.update(valid=True, gap_px=0, ytop=yb + y0 - s_lo)
             lines.append(rec)
             continue
@@ -377,6 +502,12 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
         is_dark = vmin < 0.6 * vnb
         is_nocolor = colored[lo:hi + 1].mean() < 0.5
         if not (is_dark or is_nocolor):
+            if shade is not None:                        # 12/14: 노란 하판에서 그늘진 틈
+                lo_, hi_ = shade
+                rec.update(valid=True, gap_px=hi_ - lo_ + 1, ybot=yb + y0 - lo_, ytop=yb + y0 - hi_, ht=None,
+                           ht_ref=0.0, note="그늘진 틈(노란 하판)")   # 그늘 경계는 흐려서 상판 기울기 계산에는 안 씀
+                lines.append(rec)
+                continue
             rec.update(valid=True, gap_px=0, ytop=yb + y0 - s_lo, note="그림자선(밀착)")
             lines.append(rec)
             continue
@@ -460,18 +591,16 @@ def measure_gap(bgr, roi, view="side", plate_mm=PLATE_MM, gap_ng_mm=GAP_NG_MM, p
     if jt["measured"]:
         res.update(jig_rel_slope=round(jt["rel"], 5), jig_width_px=int(jt["width_px"]), jig_bot_line=list(jt["bot_line"]))
         jt_lim = max(float(gap_ng_mm), JIG_TILT_NG_MM)
-        min_w = JIG_TILT_MIN_W.get(view, 0)
-        if tilt_ref is not None and jt["width_px"] < min_w:
-            # 바퀴가 이음선을 가려 짧은 구간으로 기울기를 재면 오차가 커진다 -> 값만 보여 주고 판정하지 않음
-            jt_mm = abs(jt["rel"] - float(tilt_ref)) * jt["width_px"] / ppm
-            res["jig_tilt_text"] = (f"지그 기준 기울기 {jt_mm:.2f}mm - 판정 제외 (보이는 이음선 {int(jt['width_px'])}px < "
-                                    f"{min_w}px, 바퀴 등에 가려 기울기를 믿을 수 없음)")
-        elif tilt_ref is not None:
-            jt_mm = abs(jt["rel"] - float(tilt_ref)) * jt["width_px"] / ppm
+        # 12/11: 바퀴에 가려 짧게 보여도 판정 제외하지 않고, 직선을 차 전체 길이로 연장해 양 끝 높이 차를 계산
+        full_w = max(float(jt["width_px"]), float(JIG_TILT_FULL_W.get(view, 0)))
+        ext_txt = (f", 보이는 이음선 {int(jt['width_px'])}px -> {int(full_w)}px 로 연장 계산"
+                   if full_w > jt["width_px"] else "")
+        if tilt_ref is not None:
+            jt_mm = abs(jt["rel"] - float(tilt_ref)) * full_w / ppm
             res.update(jig_tilt_mm=round(float(jt_mm), 2), jig_tilt_ref=float(tilt_ref))
             jt_ng = jt_mm >= jt_lim
             res["jig_tilt_text"] = (f"지그 기준 기울기 {jt_mm:.2f}mm (정상 대비 양 끝 높이 차, 기준 {jt_lim:g}mm, "
-                                    f"상대 기울기 {jt['rel']:+.4f} / 정상 {float(tilt_ref):+.4f})")
+                                    f"상대 기울기 {jt['rel']:+.4f} / 정상 {float(tilt_ref):+.4f}{ext_txt})")
         else:
             res["jig_tilt_text"] = (f"지그 기준 기울기: 정상 기울기 미저장 (현재 상대 기울기 {jt['rel']:+.4f}) "
                                     f"- 정상품을 올리고 [정상 기울기 저장]")

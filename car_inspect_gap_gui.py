@@ -13,6 +13,7 @@
 """
 import json
 import os
+import re
 import threading
 import time
 import tkinter as tk
@@ -51,6 +52,7 @@ DEFAULT_GAP = {
     "tol_mm": 2.5,          # 이격 허용치: 이 값 이상 벌어진 측정선 = 기준 초과
     "min_cols": 3,          # 기준 초과 측정선이 이 개수 이상이면 NG
     "plate_mm": 5.0,        # 하판 두께
+    "jig_color": "white",   # 12/14: 지그 색 "yellow" | "white" (12/14 오후 흰 지그로 교체 -> 기본 흰색)
     "views": {
         "up": {"roi": [630, 320, 220, 180], "ppm": 2.8},
         "down": {"roi": [630, 320, 220, 180], "ppm": 2.8},
@@ -118,6 +120,8 @@ def merge_cfg(saved):
         for k in ("tol_mm", "min_cols", "plate_mm"):
             if isinstance(saved.get(k), (int, float)):
                 cfg[k] = saved[k]
+        if saved.get("jig_color") in ("yellow", "white"):
+            cfg["jig_color"] = saved["jig_color"]
         for v in VIEWS:
             sv = (saved.get("views") or {}).get(v)
             if isinstance(sv, dict):
@@ -360,6 +364,12 @@ def _measure_aligned(ref, frame, tol_mm, min_cols):
         if new_checks:
             res["checks"] = res.get("checks", []) + new_checks
             res["fail_reasons"] = [c["text"] for c in res["checks"] if not c["ok"]]
+        oc = _orient_check(frame, res, ref, pcfg, prs, cache)      # 12/14: 프론트/백 뒤바뀜
+        if oc is not None:
+            prs.append(oc)
+            res["parts"][oc["part"]] = {k: oc.get(k) for k in ("name", "measured", "verdict", "text", "err")}
+            res["checks"] = res.get("checks", []) + oc["checks"]
+            res["fail_reasons"] = [c["text"] for c in res["checks"] if not c["ok"]]
         ng_parts = [pr for pr in prs if pr.get("verdict") == "NG"]
         if ng_parts:
             why = [c["text"] for pr in ng_parts for c in pr["checks"] if not c["ok"]] or [pr.get("text") for pr in ng_parts]
@@ -368,6 +378,50 @@ def _measure_aligned(ref, frame, tol_mm, min_cols):
             res["verdict"] = "NG"
         ov = parts.draw(ov, prs)
     return res, ov
+
+
+# 12/14: 차 방향(프론트/백) 확인. 프론트(보닛)와 백(트렁크)은 같은 카메라1로 보고 모양이 비슷해서,
+#   차를 앞뒤 반대로 놓으면 백 검사에서 앞면이 트렁크 기준과 5.7mm 차이밖에 안 나 허용치(10mm, 6mm 도) 안으로 OK 가 났다.
+#   (반대로 1차에서 뒷면을 보닛 기준으로 재면 +13mm 라 NG.) 그래서 이 면 기준과 '반대 면' 기준으로 둘 다 재서
+#   반대 면 기준에 확실히 더 가까우면(ORIENT_MARGIN_MM 이상) '차 방향 반대' NG. 좌/우측은 차문 높이 줄 모양(앞쪽 대각)이
+#   좌우가 거꾸로라 차문 기준으로 이미 -24mm NG 가 난다 (12/14 사진 확인) -> 여기서는 프론트/백만 본다.
+ORIENT_OPP = {"up": ("down", "trunk"), "down": ("up", "hood")}
+ORIENT_MIN_MM = 3.0       # 이 면 기준과의 차이(측정선 중앙값)가 이보다 작으면 방향 정상으로 본다 (정상품은 0~1.3mm)
+ORIENT_MARGIN_MM = 2.0    # 반대 면 기준과의 차이가 이 면보다 이만큼 이상 작아야 '반대' 로 판정
+
+
+def _h_err_mm(pr):
+    """부품 측정 결과의 높이(H) 측정선별 기준 대비 차이(mm) 절대값 중앙값. 못 쟀으면 None."""
+    rows = (pr or {}).get("meas") or {}
+    ds = [abs(r["diff_mm"]) for r in (rows.get("H") or []) if r.get("ok") and "diff_mm" in r]
+    return float(np.median(ds)) if len(ds) >= 3 else None
+
+
+def _orient_check(frame, res, ref, pcfg, prs, cache):
+    """프론트/백 면에서 차가 앞뒤 반대로 놓였는지. 반대면 NG 부품 결과(dict) 하나, 아니면 None."""
+    opp = ORIENT_OPP.get(ref.view)
+    if opp is None:
+        return None
+    opp_view, opp_part = opp
+    oref = ((getattr(ref, "all_part_refs", None) or {}).get(opp_part) or {}).get(opp_view)
+    own = next((pr for pr in prs if pr.get("part") in ("hood", "trunk")), None)
+    if not oref or own is None or own.get("verdict") is None:
+        return None
+    try:
+        op = parts.measure_part(frame, res, opp_part, opp_view, ref.ppm, pcfg, oref, cache)
+    except Exception:  # noqa: BLE001  (방향 확인 실패가 검사를 멈추지 않게)
+        return None
+    e_own, e_opp = _h_err_mm(own), _h_err_mm(op)
+    if e_own is None or e_opp is None:
+        return None
+    bad = e_own >= ORIENT_MIN_MM and e_opp + ORIENT_MARGIN_MM <= e_own
+    here, there = VIEW_UI.get(ref.view, ref.view), VIEW_UI.get(opp_view, opp_view)
+    txt = (f"차 방향: {there} 모양과 더 닮음 ({here} 기준 차이 {e_own:.1f}mm / {there} 기준 차이 {e_opp:.1f}mm) -> 앞뒤 반대 NG"
+           if bad else f"차 방향 정상 ({here} 기준 차이 {e_own:.1f}mm / {there} 기준 {e_opp:.1f}mm)")
+    return {"part": "orient", "view": ref.view, "name": "차 방향", "tag": "DIR", "measured": True,
+            "verdict": "NG" if bad else "OK", "text": txt, "err": None, "meas": None,
+            "checks": [{"name": "차 방향(앞뒤)", "value": round(e_own, 2), "limit": ORIENT_MIN_MM, "unit": "mm",
+                        "ok": not bad, "text": txt}]}
 
 
 def inspect_frame(ref, frame, tol_mm, min_cols):
@@ -630,6 +684,9 @@ class RoiDialog(tk.Toplevel):
         self.destroy()
 
 
+JIG_COLOR_UI = {"yellow": "노랑", "white": "흰색"}
+
+
 # ---------------- 메인 앱 ----------------
 class App:
     def __init__(self, root):
@@ -637,6 +694,7 @@ class App:
         root.title("완성차 상/하부 이격 검사 (캘리퍼) + ArUco 위치 보정")
         st = load_settings()
         self.cfg = merge_cfg(st.get("gap"))
+        gap.JIG_COLOR = self.cfg["jig_color"]           # 12/14: 지그 색 (실시간/PLC/시험 검사 모두 이 값으로 지그를 찾음)
         auto_done = apply_auto_refs(self.cfg)           # 12/8: 자동 부품 기준 (버전마다 한 번)
         self.last_dir = st.get("last_dir", "")
         self._ardu_cfg = st.get("arduino")              # 탭 4 설정 (host, port, 자동 재접속 ...)
@@ -654,6 +712,8 @@ class App:
         self.w = {}
 
         self.plc = None                                 # PLC 자동 검사 (plc_auto.PlcAuto)
+        self.force_mode = None                          # 12/11 시운전용 강제 판정 'ok'/'ng'/None. 설정에 저장 안 함 (재시작하면 항상 정상 검사)
+        self.force_var = tk.StringVar(value="normal")
         self._plc_was_live = False                      # 직전 UI 갱신 때 PLC 가 실시간 검사 중이었는지
         self.plc_ip = tk.StringVar(value=st.get("plc_ip", "192.168.3.40"))
         self.plc_port = tk.StringVar(value=st.get("plc_port", "6000"))
@@ -762,8 +822,14 @@ class App:
                   text="D50=K30 1차 검사(프론트,좌): M1100 검사 중 -> M1101 완료 / D50=K40 + M405(실린더 180도 센서) ON 2차 검사(백,우): M1102 검사 중 -> M1103 완료\n"
                        f"결과: M1104 양품 / M1105 불량 / M1110 에러(원인 M1111 차 없음 / M1112 {plc_auto.ERR_TEXT['err_noref']} / M1113 시간 초과 / M1114 기타)\n"
                        "PC는 D50/M405를 읽기만 함. 검사 조건이 맞은 시점부터 10초 동안 검사(화면은 D50이 바뀔 때까지 유지). PLC가 D50을 K50(양품)/K60(불량)/K70(에러)로 바꾸면 초기 단계로. 완료·결과 비트는 2.2초 유지")
-        self.plc_last = ttk.Label(pf, text="", foreground="#245")
-        self.plc_last.pack(anchor="w", padx=8, pady=(0, 3))
+        r2 = ttk.Frame(pf)                              # 12/11: 시운전용 판정 모드 (재시작하면 항상 '정상 검사')
+        r2.pack(fill="x", pady=2)
+        ttk.Label(r2, text="판정 모드(시운전)").pack(side="left", padx=(8, 4))
+        for txt, val in (("정상 검사", "normal"), ("강제 양품", "ok"), ("강제 불량", "ng")):
+            ttk.Radiobutton(r2, text=txt, value=val, variable=self.force_var, command=self._set_force).pack(side="left", padx=4)
+        self.force_warn = tk.Label(pf, text="", bg="#d0021b", fg="white", font=("Arial", 12, "bold"))
+        self.plc_last = ttk.Frame(pf)                   # 12/14: '마지막 검사' 문구는 PLC 단계 신호 오른쪽으로 옮김 (여기는 위치 기준용 빈 칸)
+        self.plc_last.pack(anchor="w", padx=8)
         self._add_help_toggle(r1, plc_help, dict(anchor="w", padx=8, before=self.plc_last))         # 12/8: 신호 설명은 눌렀을 때만
         ttk.Checkbutton(pf, text="1차/2차 검사가 NG·오류로 끝나면 원인 분석 알람 띄우기 (알람 창의 ✕ = 닫기)",
                         variable=self.alarm_on).pack(anchor="w", padx=8, pady=(0, 3))
@@ -811,10 +877,21 @@ class App:
         lf = ttk.LabelFrame(row, text="PLC 단계 신호 (D50)")
         lf.grid(row=0, column=2, padx=12, pady=4, sticky="n")
         self.lamps = {}
+        self.step_res = {}                              # 12/14: 단계별 마지막 검사 결과 (램프 오른쪽)
         for k, (title, sub) in {1: ("1차 검사 (D50=K30)", "카메라1=프론트 / 카메라2=좌"),
                                 2: ("2차 검사 (D50=K40 & M405)", "카메라1=백 / 카메라2=우")}.items():
-            box = ttk.Frame(lf)
-            box.pack(padx=16, pady=14)
+            srow = ttk.Frame(lf)
+            srow.pack(padx=(16, 10), pady=14, anchor="w")
+            box = ttk.Frame(srow)
+            box.pack(side="left")
+            rf = ttk.Frame(srow)
+            rf.pack(side="left", padx=(14, 0), anchor="n", pady=(10, 0))
+            ttk.Label(rf, text=f"마지막 {k}차 결과", foreground="#555").pack(anchor="w")
+            rv = tk.Label(rf, text="-", font=("Arial", 14, "bold"), bg="#888", fg="white", width=16)
+            rv.pack(anchor="w", pady=(2, 2))
+            rd = ttk.Label(rf, text="", foreground="#245", wraplength=230, justify="left")
+            rd.pack(anchor="w")
+            self.step_res[k] = (rv, rd)
             cv = tk.Canvas(box, width=96, height=96, highlightthickness=0)
             oval = cv.create_oval(6, 6, 90, 90, fill="#777", outline="#444", width=3)
             cv.pack()
@@ -834,6 +911,11 @@ class App:
         for txt, var, w in (("이격 허용치(mm)", self.tol, 6), ("NG 최소 측정선 수", self.min_cols, 4), ("하판 두께(mm)", self.plate, 5)):
             ttk.Label(bar, text=txt).pack(side="left", padx=(10, 2))
             ttk.Entry(bar, width=w, textvariable=var).pack(side="left")
+        ttk.Label(bar, text="지그 색").pack(side="left", padx=(10, 2))
+        self.jig_color_ui = tk.StringVar(value=JIG_COLOR_UI[self.cfg["jig_color"]])
+        jcb = ttk.Combobox(bar, width=5, state="readonly", values=tuple(JIG_COLOR_UI.values()), textvariable=self.jig_color_ui)
+        jcb.pack(side="left")
+        jcb.bind("<<ComboboxSelected>>", lambda e: self.set_jig_color())
         ttk.Button(bar, text="설정 저장", command=self.on_save).pack(side="left", padx=(16, 4))
         ttk.Button(bar, text="1차 검사 (카메라1→프론트, 카메라2→좌)", command=lambda: self.run_step(1)).pack(side="left", padx=(12, 4))
         ttk.Button(bar, text="2차 검사 (카메라1→백, 카메라2→우)", command=lambda: self.run_step(2)).pack(side="left", padx=4)
@@ -905,6 +987,16 @@ class App:
         self.logbox.see("end")
         self.logbox.configure(state="disabled")
 
+    def set_jig_color(self):
+        """12/14: 지그 색 선택 -> 바로 적용 + 저장. 바꾼 뒤에는 면마다 정상품으로 [정상 기울기 저장] 을 다시 해야 한다."""
+        col = {u: k for k, u in JIG_COLOR_UI.items()}.get(self.jig_color_ui.get(), "yellow")
+        if col == self.cfg.get("jig_color"):
+            return
+        self.cfg["jig_color"] = col
+        gap.JIG_COLOR = col
+        self.save_settings()
+        self.log(f"지그 색 -> {JIG_COLOR_UI[col]} (저장됨). 정상품을 올리고 면마다 [정상 기울기 저장] 을 다시 하세요.")
+
     def try_params(self):
         """판정 기준값 dict (inspect_frame 인자). 잘못된 값이면 None (대화상자 없음)."""
         try:
@@ -955,7 +1047,8 @@ class App:
                                tilt_ref=v.get("tilt_ref"),
                                part_cfg=part_settings(self.cfg),
                                part_refs={pn: r[view] for pn, r in ((self.cfg.get("parts") or {}).get("refs") or {}).items()
-                                          if isinstance(r, dict) and view in r})
+                                          if isinstance(r, dict) and view in r},
+                               all_part_refs=(self.cfg.get("parts") or {}).get("refs") or {})   # 12/14: 차 방향 확인용 (반대 면 기준)
 
     # ---------- 카메라 / PLC (탭 1) ----------
     def busy_cam_indices(self):
@@ -1020,6 +1113,19 @@ class App:
         self.cam_status[n].configure(text="연결 안 됨")
         self.set_label(self.cam_live[n], ("live", n), fit(None, LW, LH))
         self.log(f"카메라 {n}: 연결 해제")
+
+    def _set_force(self):
+        """12/11 시운전: PLC 로 보내는 결과를 강제(양품/불량)하거나 정상 검사로 되돌린다. 설정 파일에는 저장하지 않음."""
+        m = self.force_var.get()
+        self.force_mode = m if m in ("ok", "ng") else None
+        if self.force_mode:
+            what = "양품(M1104)" if m == "ok" else "불량(M1105)"
+            self.force_warn.configure(text=f"⚠ 시운전 모드: 비전 판정과 상관없이 PLC 에 항상 {what} 을 보냅니다  (끝나면 '정상 검사'로)")
+            self.force_warn.pack(fill="x", padx=8, pady=(0, 3), before=self.plc_last)
+            self.log(f"[시운전] 판정 모드 -> 강제 {what}")
+        else:
+            self.force_warn.pack_forget()
+            self.log("[시운전] 판정 모드 -> 정상 검사")
 
     def toggle_plc(self):
         if self.plc is not None and self.plc.running:
@@ -1092,7 +1198,34 @@ class App:
         self.plc_state.configure(text=st["conn"] + (f"  |  D50=K{d50}" if running and d50 is not None else "")
                                  + (f"  |  M{plc_auto.M_CYL180}={'ON' if cyl else 'OFF'}" if running and cyl is not None and d50 == plc_auto.K_STEP2 else "")
                                  + (f"  |  {st['busy']}" if st["busy"] else ""))
-        self.plc_last.configure(text="마지막 검사: " + st["last"])
+        self._show_step_result(st.get("last", "-"))
+
+    def _show_step_result(self, last):
+        """12/14: plc.status['last'] 가 바뀌면 그 단계(1차/2차) 칸을 바로 갱신. 새 1차가 끝나면 2차 칸은 '대기'로."""
+        if last == getattr(self, "_step_res_seen", None):
+            return
+        self._step_res_seen = last
+        if last[:2] not in ("1차", "2차"):
+            return
+        k = int(last[0])
+        m = re.match(r"(.*?)\s{2}(\d{2}:\d{2}:\d{2})\s{2}(.*)", last[3:], re.S)   # '{label}  {HH:MM:SS}  {text}'
+        label, hms, text = (m.group(1).strip(), m.group(2), m.group(3).strip()) if m else (last[3:].strip(), "", "")
+        if label.startswith("오류"):
+            big, bg = "오류", "#f5a623"
+        elif k == 1:
+            big, bg = ("OK", "#2ecc40") if label.startswith("OK") else ("NG", "#d0021b")
+        else:
+            big, bg = ("최종 양품", "#2ecc40") if "양품" in label else ("최종 불량", "#d0021b")
+        if "[강제 " in text:
+            big += " (강제)"
+        detail = label if big.startswith("오류") else (label[label.rfind("("):] if k == 2 and "(" in label else "")
+        rv, rd = self.step_res[k]
+        rv.configure(text=f"{big}  {hms}", bg=bg)
+        rd.configure(text="\n".join(x for x in (detail, text) if x))
+        if k == 1:                                      # 새 사이클 시작: 이전 2차 결과는 지움
+            rv2, rd2 = self.step_res[2]
+            rv2.configure(text="2차 대기", bg="#888")
+            rd2.configure(text="")
 
     # ---------- NG 원인 분석 (12/8) ----------
     def _track_plc_alarm(self, plc, running):
@@ -1117,7 +1250,7 @@ class App:
             ng = last.startswith("1차 NG")
         else:
             ng = "불량" in last
-        if not (ng or is_err) or not self.alarm_on.get():
+        if not (ng or is_err) or not self.alarm_on.get() or "[강제 " in last:   # 12/11: 시운전 강제 모드 결과로는 알람 안 띄움
             return
         views = plc_auto.STEPS[s]["views"]
         t0 = self._plc_step_t.get(s, time.time() - plc_auto.INSPECT_S - 2)
@@ -1534,14 +1667,7 @@ class App:
         _f, info = align_frame(view, img)
         if not info or not info.get("too_far"):
             return True
-        if not messagebox.askyesno(
-                title,
-                f"{VIEW_KO[view]}\n카메라 화면이 위치 기준 사진보다 가로 {info['dx']:+.0f} / 세로 {info['dy']:+.0f}px 밀려 있어"
-                f" 측정이 막혀 있습니다 (보정 한도 {ALIGN_MAX_PX:g}px).\n\n"
-                "지금 카메라 위치를 새 위치 기준으로 저장하고 계속할까요?\n\n"
-                "※ 카메라가 실수로 건드려진 거라면 '아니오'를 누르고 카메라를 원래 자리에 고정하세요.\n"
-                "※ '예'를 누르면 ROI·부품 기준이 지금 화면에 맞는지 꼭 다시 확인하세요."):
-            return False
+        # 12/11 사용자 요청: 확인창 없이 지금 카메라 위치를 새 기준으로 저장 (로그에만 남김)
         save_align_ref(view, img)
         self.log(f"[{VIEW_UI[view]}] 카메라 위치 기준 사진을 지금 화면으로 갱신 "
                  f"(기존 대비 가로 {info['dx']:+.0f} / 세로 {info['dy']:+.0f}px)")
@@ -1557,21 +1683,16 @@ class App:
         if not self._confirm_align(view, img, "정상 기울기 저장"):
             return
         p = self.params()
-        res, _ov = measure(SimpleNamespace(**{**vars(ref), "tilt_ref": None}), img, p["tol_mm"], p["min_cols"])
-        if res.get("verdict") not in ("OK", "NG") or "jig_rel_slope" not in res:
-            messagebox.showerror("정상 기울기 저장 실패",
-                                 res.get("jig_tilt_text") or res.get("reason", "측정 불가") or "지그 아랫선을 찾지 못함")
-            return
-        if res["verdict"] == "NG":
-            messagebox.showerror("정상 기울기 저장 실패", "이 사진은 이격 NG 입니다. 정상품 사진으로 저장하세요.")
+        # 12/11: 기울기 저장은 이격·지그 기울기만 본다. 부품(차문 등) NG 때문에 '이격 NG' 로 막히지 않게 부품 검사는 끈다
+        res, _ov = measure(SimpleNamespace(**{**vars(ref), "tilt_ref": None, "part_cfg": None}), img, p["tol_mm"], p["min_cols"])
+        # 12/11 사용자 요청: 정상/NG 검증·확인창 없이 저장. 저장할 값(기울기)이 아예 없을 때만 안내
+        if res.get("jig_rel_slope") is None:
+            messagebox.showwarning("정상 기울기 저장",
+                                   "저장할 값이 없습니다 (지그 기울기를 못 잼).\n"
+                                   + (res.get("jig_tilt_text") or res.get("reason") or "지그 아랫선을 찾지 못함"))
             return
         new = float(res["jig_rel_slope"])
         old = self.cfg["views"][view].get("tilt_ref")
-        if not messagebox.askyesno("정상 기울기 저장",
-                                   f"{VIEW_KO[view]}\n지그 기준 상대 기울기: {new:+.4f}"
-                                   + (f" (기존 {old:+.4f})" if old is not None else " (처음 저장)")
-                                   + "\n\n이 차가 정상품(자석 없음)이 맞으면 저장하세요."):
-            return
         self.cfg["views"][view]["tilt_ref"] = round(new, 5)
         self.save_settings()
         self.log(f"[{VIEW_UI[view]}] 정상 기울기 저장 {new:+.4f}" + (f" (기존 {old:+.4f})" if old is not None else ""))
@@ -1588,11 +1709,9 @@ class App:
             return
         p = self.params()
         res, _ov = measure(SimpleNamespace(**{**vars(ref), "part_refs": {}}), img, p["tol_mm"], p["min_cols"])
+        # 12/11 사용자 요청: 이격 NG 여도 막지 않음. 측정 자체가 안 된 경우(부품 값 없음)만 아래에서 안내
         if res.get("verdict") not in ("OK", "NG"):
-            messagebox.showerror("부품 기준 저장 실패", res.get("reason", "측정 불가"))
-            return
-        if res["verdict"] == "NG":
-            messagebox.showerror("부품 기준 저장 실패", "이 사진은 이격 NG 입니다. 정상품 사진으로 저장하세요.\n" + res.get("reason", ""))
+            messagebox.showwarning("부품 기준 저장", "저장할 값이 없습니다 (측정 불가).\n" + str(res.get("reason", "")))
             return
         meas_all = res.get("_part_meas") or {}
         info = res.get("parts") or {}
@@ -1612,20 +1731,14 @@ class App:
                     segs.append(f"{kname[k]} {np.median(vals) / ref.ppm:.1f}mm ({len(vals)}/{len(r[k])}줄)")
             lines.append(f"{nm}: " + ", ".join(segs))
         if not new:
-            messagebox.showerror("부품 기준 저장 실패", "\n".join(fails) or "부품을 찾지 못함")
+            messagebox.showwarning("부품 기준 저장", "저장할 값이 없습니다.\n" + ("\n".join(fails) or "부품을 찾지 못함"))
             return
         refs = self.cfg.setdefault("parts", {}).setdefault("refs", {})
-        had = [parts.PARTS[pn]["name"] for pn in new if view in (refs.get(pn) or {})]
-        if not messagebox.askyesno("부품 기준 저장",
-                                   f"{VIEW_KO[view]}\n" + "\n".join(lines)
-                                   + (("\n\n저장 못 함: " + " / ".join(fails)) if fails else "")
-                                   + (f"\n(기존 기준 덮어씀: {', '.join(had)})" if had else "\n(처음 저장)")
-                                   + "\n\n부품이 모두 정상으로 끼워진 차가 맞으면 저장하세요."):
-            return
         for pn, r in new.items():
             refs.setdefault(pn, {})[view] = r
         self.save_settings()
-        self.log(f"[{VIEW_UI[view]}] 부품 기준 저장: " + " | ".join(lines))
+        self.log(f"[{VIEW_UI[view]}] 부품 기준 저장: " + " | ".join(lines)
+                 + (("  (못 찾음: " + " / ".join(fails) + ")") if fails else ""))
         self.run_view(view)
 
     def refresh_panel(self, view):
